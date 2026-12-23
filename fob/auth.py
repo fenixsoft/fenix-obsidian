@@ -60,6 +60,10 @@ SCOPE_MAP: dict[str, str] = {
 
 
 def default_state_db() -> Path:
+    # 优先级：显式 env 覆盖（测试 / 多实例隔离）> server.yaml state_db > 默认数据目录
+    env = os.environ.get("FENIX_OBSIDIAN_DATA_DIR")
+    if env:
+        return Path(env) / "server.sqlite"
     scfg = load_server()
     if scfg.get("state_db"):
         return Path(str(scfg["state_db"])).expanduser()
