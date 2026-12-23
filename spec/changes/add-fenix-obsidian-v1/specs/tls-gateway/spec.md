@@ -26,7 +26,7 @@
 - **THEN** 第二次返回 200 且响应体为 markport 应用壳（含 `<div id="app"` 或等价标志）
 
 ### Requirement: 路由与反向代理
-`/healthz` MUST 免鉴权返回 200；`/api/*` MUST 要求 `Authorization: Bearer`，透传到 `127.0.0.1:27124`（API 自行校验）；其余路径与 WebSocket upgrade MUST 要求有效会话 cookie 后透传到 markport `127.0.0.1:27125`，否则 302 到 `/login`。网关 MUST 为每个请求加 `X-Fob-Forwarded-For` 与 `X-Fob-Request-Id`。
+`/healthz` MUST 免鉴权返回 200。fob API 与 markport 同占 `/api/*` 前缀，网关 MUST 按**精确路径白名单**区分两个上游：`/api/search`、`/api/read`、`/api/render`、`/api/list`、`/api/tags`、`/api/links`、`/api/backlinks`、`/api/open`、`/api/add`、`/api/index`、`/api/status` 与 `/api/auth/session*` MUST 要求 `Authorization: Bearer`，透传到 `127.0.0.1:27124`（API 自行校验）；`/api/*` 的其余路径属于 markport 自身 API（`/api/fs/*`、`/api/vaults/*`、`/api/watch` 等），与其余非 API 路径和 WebSocket upgrade 一样 MUST 要求有效会话 cookie 后透传到 markport `127.0.0.1:27125`，否则 302 到 `/login`。网关 MUST 为每个请求**覆盖写入** `X-Fob-Forwarded-For`（取 PROXY v2 解析出的真实来源 IP，不得透传客户端自带的同名头，防伪造审计 IP）与 `X-Fob-Request-Id`。
 
 #### Scenario: WebSocket 透传
 - **WHEN** 已登录客户端发起 `GET /api/watch` 的 WebSocket upgrade
@@ -40,7 +40,7 @@
 - **THEN** 返回 403，`GET /api/fs/read` 仍 200
 
 ### Requirement: 资料库离线页
-网关 MUST 周期（≤ 10 秒）查询 API `/api/status`；盘离线时对非 `/api/*`、非 `/healthz`、非 `/login` 的请求 MUST 返回 503 与"资料库离线"页面而不是转发给 markport。
+网关 MUST 周期（≤ 10 秒）经 loopback 携带 `X-Fob-Internal: <server.yaml 的 internal_secret>` 头查询 API `/api/status`（该头使 API 对此轮询免 Bearer 判权，与会话内部端点同一信任机制；网关自身不持有设备 token）；盘离线时对非 `/api/*`、非 `/healthz`、非 `/login` 的请求 MUST 返回 503 与"资料库离线"页面而不是转发给 markport。
 
 #### Scenario: 离线页
 - **WHEN** API 报告 `disk_offline`，已登录访问 `/vault/<id>/x`

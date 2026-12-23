@@ -33,7 +33,7 @@ tokens / sessions / 审计 MUST 存于 `server.yaml` 的 `state_db`（默认 `~/
 - **THEN** 第 11 次起返回 429 `{"error": {"code": "rate_limited", "retry_after_s": n}}`，另一 IP 同时请求仍按正常结果返回
 
 ### Requirement: 审计日志
-审计 MUST 为 JSONL，每行含 `ts`、`principal`（token 名或 `session:<前缀>` 或 `anonymous`）、`ip`、`op`、`arg`（截断到 200 字）、`status`、`ms`、`request_id`；MUST NOT 记录 token、cookie、资料内容或片段。`fob audit [--tail N] [--op X]` MUST 可读。
+审计 MUST 为 JSONL，每行含 `ts`、`principal`（token 名或 `session:<前缀>` 或 `anonymous`）、`ip`、`op`、`arg`（截断到 200 字）、`status`、`ms`、`request_id`；MUST NOT 记录 token、cookie、资料内容或片段。`fob audit [--tail N] [--op X]` MUST 可读。网关 MUST 对转发到 markport 的写动词请求（`POST/PUT/DELETE`，含 `/api/fs/*` 与 `/api/vaults/*`，成功与失败都记）各追加一行审计：`op` 形如 `viewer:POST /api/fs/write`、`principal` 为对应会话、`ip` 为真实来源 IP、`arg` 只含请求路径不含请求体；markport 的读流量 MUST NOT 记审计。
 
 #### Scenario: 审计可读且不泄密
 - **WHEN** 用有效 token 搜索 "NAS" 后执行 `fob audit --tail 5`
@@ -45,3 +45,7 @@ token、私钥、`server.yaml`、机器级 `config.yaml` 文件权限 MUST 为 0
 #### Scenario: 权限与日志
 - **WHEN** 创建 token 并触发一次鉴权失败
 - **THEN** 相关文件权限为 0600，`grep` 日志目录找不到完整 token
+
+#### Scenario: 查看器写操作留痕
+- **WHEN** 已登录会话在 `viewer.writable=true` 时经网关 `POST /api/fs/write` 写入一篇笔记
+- **THEN** 当日审计新增一行 `op: "viewer:POST /api/fs/write"`、`principal` 为 `session:<前缀>`、`ip` 为真实来源 IP，且不含笔记内容

@@ -19,14 +19,14 @@
 - **THEN** 两者 JSON 键集合一致
 
 ### Requirement: 路径穿越防护
-所有以 `relpath` 为参数的端点 MUST 把解析后的绝对路径限制在 vault 根内（`resolve()` 后 `startswith(root)`），否则返回 400 `invalid_path`。
+所有以 `relpath` 为参数的端点 MUST 把解析后的绝对路径限制在 vault 根内：`resolve()` 后 MUST 等于根或以 `root + 路径分隔符` 为前缀（用 `Path.relative_to(root)` 判定或等价写法），MUST NOT 用裸 `startswith(root)`——同级兄弟目录 `vault-evil` 会绕过该判据。不满足时返回 400 `invalid_path`。
 
 #### Scenario: 穿越尝试
 - **WHEN** `GET /api/read?relpath=../../etc/passwd`
 - **THEN** 返回 400，且不读取任何文件
 
 ### Requirement: 盘离线语义
-每次数据类请求 MUST 检查盘已挂载且 `.fob-disk` 存在。离线时 `/health`、`/api/status`、鉴权失败（401/403）MUST 照常；`search/read/render/list/tags/links/backlinks/open/add/index` MUST 返回 503 与 `{"error": {"code": "disk_offline", "hint": "USB 资料盘未插在服务器上"}}`，MUST NOT 返回任何陈旧数据。
+每次数据类请求 MUST 检查盘已挂载且 `.fob-disk` 存在。离线时 `/health`、`/api/status`、鉴权失败（401/403）MUST 照常；`search/read/render/list/tags/links/backlinks/open/add/index` MUST 返回 503 与 `{"error": {"code": "disk_offline", "hint": "USB 资料盘未插在服务器上"}}`，MUST NOT 返回任何陈旧数据。`/api/status` MUST 额外接受来自 loopback 且带 `X-Fob-Internal: <internal_secret>` 的请求并对其免 Bearer 判权（供网关离线轮询；网关不持有设备 token）。
 
 #### Scenario: 模拟离线
 - **WHEN** 把 `vault.path` 指向不存在的目录后依次调用 `/health`、`POST /api/search`、`GET /api/status`

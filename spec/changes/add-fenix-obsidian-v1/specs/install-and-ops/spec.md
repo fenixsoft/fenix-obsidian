@@ -8,7 +8,7 @@
 - **THEN** 均退出 0，`fob --version` 输出版本号，第二次不重复安装依赖
 
 ### Requirement: 服务器安装（install.sh --server）
-`install.sh --server [--start]` MUST：运行 `viewer/setup.sh`；从 `config/server.yaml.template` 生成 `~/.config/fenix-obsidian/server.yaml`（已存在则跳过）；`fob init --server` 生成自签证书与 `internal_secret`；安装 `systemd/fenix-obsidian-{api,viewer,gateway}.service` 与快照 service/timer（`--start` 才 `enable --now`，默认只安装并打印下一步）。
+`install.sh --server [--start]` MUST：运行 `viewer/setup.sh`；从 `config/server.yaml.template` 生成 `~/.config/fenix-obsidian/server.yaml`（已存在则跳过）；`fob init --server` 生成自签证书与 `internal_secret`；安装 `systemd/fenix-obsidian-{api,viewer,gateway}.service` 与快照 service/timer（`--start` 才 `enable --now`，默认只安装并打印下一步）。MUST 支持 `--dry-run`：只打印将落位的文件、单元与将执行的命令，不写任何文件、不执行任何命令。
 
 #### Scenario: 只安装不启动
 - **WHEN** 执行 `bash install.sh --server`

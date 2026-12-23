@@ -282,7 +282,7 @@
 
 - [ ] 5.1 新建 `fob/search/lexical.py`（`fts_lex` AND→OR、`bm25(10,4,1)`；`fts_tri` 对 ≥3 字片段）与 `fob/search/dense.py`（numpy 余弦 top 3k）；`tests/test_search.py` 的词法 / trigram 部分
 - [ ] 5.2 新建 `fob/search/fuse.py`（RRF k=60、去重、`sources[]`）、`fob/search/snippets.py`（±150 字窗口、`«»` 高亮、≤400 字、`matched_terms`）与 `fob/search/pipeline.py`（过滤 `--ext/--path/--tag`、`--group-by-doc`、`mode`）；`tests/test_search.py` 的融合、过滤、片段、强制词法场景
-- [ ] 5.3 新建 `fob/read.py`（`read` 按定位即时抽取原文件、`--max-chars` 截断标记、`render` PDF→PNG、`list`、`tags`、`links`/`backlinks`、`open` 深链读 registry）；`tests/test_read.py`
+- [ ] 5.3 新建 `fob/read.py`（`read` 按定位即时抽取原文件、`--max-chars` 截断标记、`render` PDF→PNG、`list`、`tags`、`links`/`backlinks`、`open` 深链读 registry）与 `add` 命令（本地模式把文件复制入 vault 并触发增量，远端模式以 multipart 上传到 `/api/add`，两种模式输出同构）；`tests/test_read.py`
 
 ## 6. API、鉴权、审计
 
@@ -311,12 +311,12 @@
 ## 10. 安装与运维
 
 - [ ] 10.1 新建 `install.sh`（harness 模式：依赖检查、.venv、pip、skill 软链到 `~/.agents/skills` 与 `~/.claude/skills`、`fob` 进 `~/.local/bin`、末尾 `fob status`，幂等）与 `install.ps1`（Windows 等价：`py -3`、pip、junction、`fob.cmd`）；`tests/test_install_static.py`（bash -n、PowerShell 基本语法、幂等分支存在）
-- [ ] 10.2 扩展 `install.sh --server [--start]`：`viewer/setup.sh`、从模板生成 `server.yaml`（已存在跳过）、`fob init --server`（证书 / secret）、`viewer.env`、安装四个 systemd 单元（`--start` 才 `enable --now`）；新建 `systemd/fenix-obsidian-api.service`、`systemd/fenix-obsidian-gateway.service`、`systemd/fenix-obsidian-snapshot.service`、`systemd/fenix-obsidian-snapshot.timer`
+- [ ] 10.2 扩展 `install.sh --server [--start] [--dry-run]`：`viewer/setup.sh`、从模板生成 `server.yaml`（已存在跳过）、`fob init --server`（证书 / secret）、`viewer.env`、安装四个 systemd 单元（`--start` 才 `enable --now`；`--dry-run` 只打印落位清单与命令、不写不执行）；新建 `systemd/fenix-obsidian-api.service`、`systemd/fenix-obsidian-gateway.service`、`systemd/fenix-obsidian-snapshot.service`、`systemd/fenix-obsidian-snapshot.timer`
 - [ ] 10.3 新建 `frp/frpc-remote.snippet.toml`（含 `proxyProtocolVersion = "v2"`，无密钥）与 `frp/apply.sh`（默认 dry-run 打印 diff 与隧道瞬断告警；`--apply [--no-restart]` 备份、追加、重启、探测既有隧道 3080/8787/22222 与新 `/healthz`；`--config` 可指定）；`tests/test_frp_apply.py`（dry-run 不改文件、副本 apply 追加且幂等）
 - [ ] 10.4 新建 `fob/snapshot.py`（rsync 到 `backup.dir/YYYY-MM-DD/`、保留 `keep_days`、`fob snapshot` 子命令）；`tests/test_snapshot.py`
 - [ ] 10.5 新建 `docs/runbook.md`（部署顺序、frpc 重启影响与时机、指纹分发与 token 签发、离线语义、快照恢复、换证书、markport 升级）并更新 `README.md` 为快速开始
 
 ## 11. 端到端验证
 
-- [ ] 11.1 新建 `tests/test_e2e.py`：临时盘 → `fob init` → 放入 fixtures → `fob index` → 本地 `search`（中文两字词、IP、标题加权）→ `read`/`open` → 启动测试 API + 测试网关（自签证书）→ 用 PROXY v2 客户端经 TLS 以 token 搜索（JSON 与本地同构、审计含真实 IP）→ 断开盘目录后 503 `disk_offline` 且鉴权仍正常
+- [ ] 11.1 新建 `tests/test_e2e.py`：临时盘 → `fob init` → 放入 fixtures → `fob index` → 本地 `search`（中文两字词、IP、标题加权）→ `read`/`open`/`add` → 启动测试 API + 测试网关（自签证书）→ 用 PROXY v2 客户端经 TLS 以 token 搜索（JSON 与本地同构、审计含真实 IP）→ 断开盘目录后 503 `disk_offline` 且鉴权仍正常
 - [ ] 11.2 全量验证：`pytest -q`、`node --test server/test` 全绿；`git ls-files` 不含任何资料 / 证书 / sqlite / 文档二进制；`bash scripts/guard-no-data.sh` 对当前暂存区通过；`bash install.sh` 在临时 HOME 下退出 0 且 `fob --version` 可用
