@@ -292,9 +292,9 @@
 
 ## 7. 网关
 
-- [ ] 7.1 新建 `server/proxy-protocol.mjs`（PROXY v2 头解析、读满 16+len、`unshift` 剩余、无头回退）与 `server/ratelimit.mjs`（按 IP 指数退避 30 s→1 h、全局高上限）；`server/test/proxy-protocol.test.mjs` 用字节级用例覆盖
-- [ ] 7.2 新建 `server/gateway.mjs`（零 npm 依赖：TLS 监听、`/healthz`、`/login`/`/logout` 页面与会话 cookie（HttpOnly; Secure; SameSite=Strict）、`/api/*` Bearer 反代 API、其余有会话则反代 markport 含 `upgrade`、否则 302；`X-Fob-Forwarded-For`；`viewer.writable=false` 拦截写动词；离线 503 页）；`server/test/gateway.test.mjs`（用测试 API 与假 markport 覆盖登录 / 302 / WS 101 / 只读拦截 / 429 / PROXY 真实 IP）
-- [ ] 7.3 `node --test server/test` 全部通过；`node --check` 三个 .mjs；确认无 `package.json` 依赖
+- [x] 7.1 新建 `server/proxy-protocol.mjs`（PROXY v2 头解析、读满 16+len、`unshift` 剩余、无头回退）与 `server/ratelimit.mjs`（按 IP 指数退避 30 s→1 h、全局高上限）；`server/test/proxy-protocol.test.mjs` 用字节级用例覆盖
+- [x] 7.2 新建 `server/gateway.mjs`（零 npm 依赖：TLS 监听、`/healthz`、`/login`/`/logout` 页面与会话 cookie（HttpOnly; Secure; SameSite=Strict）、`/api/*` Bearer 反代 API、其余有会话则反代 markport 含 `upgrade`、否则 302；`X-Fob-Forwarded-For`；`viewer.writable=false` 拦截写动词；离线 503 页）；`server/test/gateway.test.mjs`（用测试 API 与假 markport 覆盖登录 / 302 / WS 101 / 只读拦截 / 429 / PROXY 真实 IP）
+- [x] 7.3 `node --test server/test` 全部通过；`node --check` 三个 .mjs；确认无 `package.json` 依赖
 
 ## 8. 查看器
 
