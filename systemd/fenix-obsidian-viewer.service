@@ -1,0 +1,23 @@
+# fenix-obsidian 查看器（markport）systemd 单元
+# 由 install.sh --server 安装：__REPO_ROOT__ 会被替换为实际仓库根。
+# 环境文件 viewer.env 由 install.sh --server 生成（PORT/HOST/VAULT_PATH/VAULT_REGISTRY/WATCH_POLLING）。
+# 查看器自身不依赖盘在线：盘离线时由网关返回「资料库离线」页，本单元保持运行。
+
+[Unit]
+Description=fenix-obsidian viewer (markport)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/fenix-obsidian/viewer.env
+WorkingDirectory=__REPO_ROOT__/vendor/markport/src/runtime-server/server
+ExecStart=/usr/bin/node index.js
+Restart=on-failure
+RestartSec=3
+# 安全基线
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target
