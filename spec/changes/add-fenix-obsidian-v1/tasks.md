@@ -298,8 +298,8 @@
 
 ## 8. 查看器
 
-- [ ] 8.1 新建 `viewer/setup.sh`（固定 commit 克隆 markport 到 `vendor/markport`、下载 Obsidian 1.12.7 bundle、`npm install --omit=dev`，幂等，尊重 `HTTPS_PROXY`，失败明确提示）与 `viewer/SETUP.md`（说明固定 commit、升级步骤与风险）
-- [ ] 8.2 新建 `systemd/fenix-obsidian-viewer.service`（`EnvironmentFile=%h/.config/fenix-obsidian/viewer.env`、`Restart=on-failure`）；`tests/test_viewer_setup_static.py`（脚本含固定 commit、幂等判断、`WATCH_POLLING=true`；`systemd-analyze verify` 通过）
+- [x] 8.1 新建 `viewer/setup.sh`（固定 commit 克隆 markport 到 `vendor/markport`、下载 Obsidian 1.12.7 bundle、`npm install --omit=dev`，幂等，尊重 `HTTPS_PROXY`，失败明确提示）与 `viewer/SETUP.md`（说明固定 commit、升级步骤与风险）
+- [x] 8.2 新建 `systemd/fenix-obsidian-viewer.service`（`EnvironmentFile=%h/.config/fenix-obsidian/viewer.env`、`Restart=on-failure`）；`tests/test_viewer_setup_static.py`（脚本含固定 commit、幂等判断、`WATCH_POLLING=true`；`systemd-analyze verify` 通过）
 
 ## 9. Skill
 
