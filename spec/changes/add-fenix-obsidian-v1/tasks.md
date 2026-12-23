@@ -256,12 +256,12 @@
 
 ## 2. fob 基础：配置、盘布局、CLI 框架
 
-- [ ] 2.1 新建 `fob/errors.py`（`FobError(code, message, hint)` → `{"error": {...}}`，退出码 0/1/2 约定）与 `fob/config.py`（三级配置读写、`config set remote`、`show` 掩码 token、文件 0600）；`tests/test_config.py`
-- [ ] 2.2 新建 `fob/paths.py`（`.fob-disk` 标记发现：`vault.path` → `/mnt/*`、`/media/*/*`、`/run/media/*/*`、`/Volumes/*`、Windows 盘符；挂载点列表可注入供测试）；`tests/test_paths.py`
-- [ ] 2.3 新建 `fob/init.py`（`fob init --disk --name`：`.fob-disk`、`fob.yaml`、从 `vault-template/` 复制、空 `index/fob.sqlite`、`viewer/`，幂等不覆盖）与 `fob/tls.py`（`--server` 时用 openssl 生成 4 个 SAN 的自签证书 + `internal_secret` + `server.yaml`，输出 SHA-256 指纹）；`tests/test_init.py`
-- [ ] 2.4 新建 vault 模板：7 个目录的 `.gitkeep`；Bases 视图 `vault-template/bases/人脉.base`、`设备.base`、`项目.base`、`文档.base`、`收件箱.base`；`Home.md`；`.obsidian/` 下 `app.json`、`appearance.json`、`core-plugins.json`、`community-plugins.json`（空数组）、`types.json`（无个人信息、无文档二进制）
-- [ ] 2.5 新建 `config/machine.yaml.template` 与 `config/server.yaml.template`（含 `state_db`、`viewer.writable: true`、`public_url`、端口 27123/27124/27125 等默认值与注释）
-- [ ] 2.6 新建 `fob/cli.py` 骨架：argparse 子命令注册、模式选择（auto/local/remote）、默认 JSON 输出（`--text`）、`status` 命令（盘 / 待增量 / 远端可达与 pin 校验 / embeddings）；`tests/test_cli.py` 覆盖 `status`、`not_configured` 退出码 2、模式强制
+- [x] 2.1 新建 `fob/errors.py`（`FobError(code, message, hint)` → `{"error": {...}}`，退出码 0/1/2 约定）与 `fob/config.py`（三级配置读写、`config set remote`、`show` 掩码 token、文件 0600）；`tests/test_config.py`
+- [x] 2.2 新建 `fob/paths.py`（`.fob-disk` 标记发现：`vault.path` → `/mnt/*`、`/media/*/*`、`/run/media/*/*`、`/Volumes/*`、Windows 盘符；挂载点列表可注入供测试）；`tests/test_paths.py`
+- [x] 2.3 新建 `fob/init.py`（`fob init --disk --name`：`.fob-disk`、`fob.yaml`、从 `vault-template/` 复制、空 `index/fob.sqlite`、`viewer/`，幂等不覆盖）与 `fob/tls.py`（`--server` 时用 openssl 生成 4 个 SAN 的自签证书 + `internal_secret` + `server.yaml`，输出 SHA-256 指纹）；`tests/test_init.py`
+- [x] 2.4 新建 vault 模板：7 个目录的 `.gitkeep`；Bases 视图 `vault-template/bases/人脉.base`、`设备.base`、`项目.base`、`文档.base`、`收件箱.base`；`Home.md`；`.obsidian/` 下 `app.json`、`appearance.json`、`core-plugins.json`、`community-plugins.json`（空数组）、`types.json`（无个人信息、无文档二进制）
+- [x] 2.5 新建 `config/machine.yaml.template` 与 `config/server.yaml.template`（含 `state_db`、`viewer.writable: true`、`public_url`、端口 27123/27124/27125 等默认值与注释）
+- [x] 2.6 新建 `fob/cli.py` 骨架：argparse 子命令注册、模式选择（auto/local/remote）、默认 JSON 输出（`--text`）、`status` 命令（盘 / 待增量 / 远端可达与 pin 校验 / embeddings）；`tests/test_cli.py` 覆盖 `status`、`not_configured` 退出码 2、模式强制
 
 ## 3. 抽取器
 
