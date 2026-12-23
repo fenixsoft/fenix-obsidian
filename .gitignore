@@ -1,0 +1,35 @@
+# ── 资料 / 索引 / 证书：永不入库（设计文档 §2 反目标）──────────────────
+vaults/
+index/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.pem
+*.key
+*.crt
+*.pdf
+*.docx
+*.pptx
+*.xlsx
+!tests/fixtures/**
+!docs/**/*.pdf
+
+# ── 第三方 / 构建产物 ───────────────────────────────────────────────
+vendor/
+node_modules/
+dist/
+build/
+
+# ── Python ──────────────────────────────────────────────────────────
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# ── Fenix 框架运行时（fenix-init 会幂等补齐 .fenix/* 规则）─────────────
+.fenix/*
+!.fenix/verify.yaml
+!.fenix/todo.md
+.claude/worktrees/
+.claude/agents/
