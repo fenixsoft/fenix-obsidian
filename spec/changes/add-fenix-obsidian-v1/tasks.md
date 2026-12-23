@@ -265,11 +265,11 @@
 
 ## 3. 抽取器
 
-- [ ] 3.1 新建 `fob/extract/base.py`（`Passage`、`Extractor` 协议）与 `fob/extract/__init__.py`（按扩展名注册表、未知 → `unsupported`、图片 / 视频 → `not_implemented`）
-- [ ] 3.2 新建 `fob/extract/markdown.py`（标题切分、frontmatter 属性、wikilink 解析）；`tests/test_extract_md.py`
-- [ ] 3.3 新建 `fob/extract/pdf.py`（PyMuPDF 逐页、`needs_ocr` 标记）与 `fob/extract/docx.py`（段落 + 表格 + 样式标题）；`tests/test_extract_pdf.py`、`tests/test_extract_docx.py`
-- [ ] 3.4 新建 `fob/extract/pptx.py`（标题 + 正文 + 备注，`locator.slide`）与 `fob/extract/html.py`（title + 去 script/style/nav + h1–h6 切分）；`tests/test_extract_pptx.py`、`tests/test_extract_html.py`
-- [ ] 3.5 新建 `fob/extract/legacy.py`（.doc/.ppt：`soffice` 可用则转 OOXML 再抽取，否则 `needs_libreoffice`）与 `fob/extract/chunker.py`（>500 字切块、50 字重叠、`chunk: k/n`）；`tests/test_chunker.py`
+- [x] 3.1 新建 `fob/extract/base.py`（`Passage`、`Extractor` 协议）与 `fob/extract/__init__.py`（按扩展名注册表、未知 → `unsupported`、图片 / 视频 → `not_implemented`）
+- [x] 3.2 新建 `fob/extract/markdown.py`（标题切分、frontmatter 属性、wikilink 解析）；`tests/test_extract_md.py`
+- [x] 3.3 新建 `fob/extract/pdf.py`（PyMuPDF 逐页、`needs_ocr` 标记）与 `fob/extract/docx.py`（段落 + 表格 + 样式标题）；`tests/test_extract_pdf.py`、`tests/test_extract_docx.py`
+- [x] 3.4 新建 `fob/extract/pptx.py`（标题 + 正文 + 备注，`locator.slide`）与 `fob/extract/html.py`（title + 去 script/style/nav + h1–h6 切分）；`tests/test_extract_pptx.py`、`tests/test_extract_html.py`
+- [x] 3.5 新建 `fob/extract/legacy.py`（.doc/.ppt：`soffice` 可用则转 OOXML 再抽取，否则 `needs_libreoffice`）与 `fob/extract/chunker.py`（>500 字切块、50 字重叠、`chunk: k/n`）；`tests/test_chunker.py`
 
 ## 4. 索引
 
