@@ -280,9 +280,9 @@
 
 ## 5. 检索
 
-- [ ] 5.1 新建 `fob/search/lexical.py`（`fts_lex` AND→OR、`bm25(10,4,1)`；`fts_tri` 对 ≥3 字片段）与 `fob/search/dense.py`（numpy 余弦 top 3k）；`tests/test_search.py` 的词法 / trigram 部分
-- [ ] 5.2 新建 `fob/search/fuse.py`（RRF k=60、去重、`sources[]`）、`fob/search/snippets.py`（±150 字窗口、`«»` 高亮、≤400 字、`matched_terms`）与 `fob/search/pipeline.py`（过滤 `--ext/--path/--tag`、`--group-by-doc`、`mode`）；`tests/test_search.py` 的融合、过滤、片段、强制词法场景
-- [ ] 5.3 新建 `fob/read.py`（`read` 按定位即时抽取原文件、`--max-chars` 截断标记、`render` PDF→PNG、`list`、`tags`、`links`/`backlinks`、`open` 深链读 registry）与 `add` 命令（本地模式把文件复制入 vault 并触发增量，远端模式以 multipart 上传到 `/api/add`，两种模式输出同构）；`tests/test_read.py`
+- [x] 5.1 新建 `fob/search/lexical.py`（`fts_lex` AND→OR、`bm25(10,4,1)`；`fts_tri` 对 ≥3 字片段）与 `fob/search/dense.py`（numpy 余弦 top 3k）；`tests/test_search.py` 的词法 / trigram 部分
+- [x] 5.2 新建 `fob/search/fuse.py`（RRF k=60、去重、`sources[]`）、`fob/search/snippets.py`（±150 字窗口、`«»` 高亮、≤400 字、`matched_terms`）与 `fob/search/pipeline.py`（过滤 `--ext/--path/--tag`、`--group-by-doc`、`mode`）；`tests/test_search.py` 的融合、过滤、片段、强制词法场景
+- [x] 5.3 新建 `fob/read.py`（`read` 按定位即时抽取原文件、`--max-chars` 截断标记、`render` PDF→PNG、`list`、`tags`、`links`/`backlinks`、`open` 深链读 registry）与 `add` 命令（本地模式把文件复制入 vault 并触发增量，远端模式以 multipart 上传到 `/api/add`，两种模式输出同构）；`tests/test_read.py`
 
 ## 6. API、鉴权、审计
 
