@@ -1,0 +1,12 @@
+# 设备视图：带 device 属性的笔记（设备与账号说明）
+filters:
+  and:
+    - file.hasProperty("device")
+views:
+  - type: table
+    name: 设备
+    order:
+      - file.name
+      - device
+      - tags
+      - date
