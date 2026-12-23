@@ -215,11 +215,19 @@ def get_session(conn, sid: str) -> dict | None:
 
 
 def revoke_session(conn, sid_or_prefix: str) -> int:
-    """按 sid 前缀撤销（CLI 只见前缀）；返回撤销数。"""
+    """按完整 sid 或前缀撤销（CLI 只见前缀）；返回撤销数。"""
     if sid_or_prefix.lower() == "all":
         cur = conn.execute(
             "UPDATE sessions SET revoked_at=? WHERE revoked_at IS NULL", (_iso(_utcnow()),)
         )
+        conn.commit()
+        return cur.rowcount
+    # 完整 sid 精确命中
+    cur = conn.execute(
+        "UPDATE sessions SET revoked_at=? WHERE sid_hash=? AND revoked_at IS NULL",
+        (_iso(_utcnow()), hash_token(sid_or_prefix)),
+    )
+    if cur.rowcount:
         conn.commit()
         return cur.rowcount
     rows = conn.execute("SELECT sid_hash FROM sessions WHERE revoked_at IS NULL").fetchall()

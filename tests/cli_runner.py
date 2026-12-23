@@ -41,9 +41,15 @@ def run_fob(
         cfg_dir.mkdir(parents=True, exist_ok=True)
         import yaml
 
-        (cfg_dir / "config.yaml").write_text(
-            yaml.safe_dump({"vault": {"path": str(vault_path)}}), encoding="utf-8"
-        )
+        cfg_path = cfg_dir / "config.yaml"
+        cfg = {}
+        if cfg_path.is_file():
+            try:
+                cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+            except yaml.YAMLError:
+                cfg = {}
+        cfg.setdefault("vault", {})["path"] = str(vault_path)
+        cfg_path.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     return subprocess.run(
         [repo_python(), "-m", "fob", *args],
         capture_output=True,

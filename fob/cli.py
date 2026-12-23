@@ -307,16 +307,12 @@ def _cmd_index(args) -> dict:
 
     from .index import store, sync
 
-    cfg = config.load_machine()
-    force = "local" if args.local else ("remote" if args.remote else None)
-    mode, root = resolve_mode(cfg, force)
-    if mode == "remote":
-        # 远端模式在 serve / remote 客户端落地后接入（fob-cli 契约：与本地同构）
-        raise FobError(
-            "remote_unavailable",
-            "远端模式的 index 需要服务器端 API",
-            "在服务器上直接执行 fob index",
-        )
+    kind, a, b, c = _local_context(args, needs_sync=False)
+    if kind == "remote":
+        result = a.index(rebuild=args.rebuild)
+        result["_mode"] = "remote"
+        return result
+    root = a
     db = root / "index" / "fob.sqlite"
     conn = store.create_db(db)
     try:
@@ -324,7 +320,7 @@ def _cmd_index(args) -> dict:
         t0 = _time.perf_counter()
         stats = sync.sync_disk(root, conn, embedder=embedder, rebuild=args.rebuild)
         stats["took_ms"] = int((_time.perf_counter() - t0) * 1000)
-        return {"ok": True, "stats": stats}
+        return {"ok": True, "stats": stats, "_mode": "local"}
     finally:
         conn.close()
 
@@ -336,22 +332,25 @@ def _setup_index(sub) -> None:
     p.set_defaults(handler=_cmd_index)
 
 
-# ── 检索与读取（本地引擎；远端模式在 serve 落地后接入 remote.py）─────
+# ── 检索与读取（本地引擎 / 远端薄客户端双模式，JSON 同构）──────────
 def _local_context(args, needs_sync: bool = True):
-    """解析本地模式上下文 (root, vault_dir, conn)；远端模式转 FobError。"""
+    """解析命令上下文，返回 (kind, a, b, c)：
+
+    - local:  ("local", root, vault_dir, conn)
+    - remote: ("remote", RemoteClient, machine_cfg, None)
+    """
     from .index import store, sync
     from . import paths as _paths
     from .errors import disk_offline, needs_index
+    from .serve.remote import RemoteClient
 
     cfg = config.load_machine()
     force = "local" if args.local else ("remote" if args.remote else None)
     mode, root = resolve_mode(cfg, force)
     if mode == "remote":
-        raise FobError(
-            "remote_unavailable",
-            "该命令的远端模式需要服务器端 API（fob serve）",
-            "在服务器本机执行，或部署 fob serve 后重试",
-        )
+        remote = cfg.get("remote") or {}
+        client = RemoteClient(remote.get("url", ""), remote.get("token", ""), remote.get("pin", "") or "")
+        return "remote", client, cfg, None
     if not (root / ".fob-disk").is_file():
         raise disk_offline(str(root))
     db = root / "index" / "fob.sqlite"
@@ -363,7 +362,7 @@ def _local_context(args, needs_sync: bool = True):
         if not ok:
             conn.close()
             raise needs_index(n)
-    return cfg, root, vault_dir, conn
+    return "local", root, vault_dir, conn
 
 
 def _remote_unavailable() -> FobError:
@@ -385,12 +384,18 @@ def _parse_lines(value: str | None):
 
 
 def _cmd_search(args) -> dict:
-    import time as _time
-
     from .index import sync
     from .search import pipeline
 
-    cfg, root, vault_dir, conn = _local_context(args, needs_sync=not args.no_sync)
+    kind, a, b, c = _local_context(args, needs_sync=not args.no_sync)
+    if kind == "remote":
+        result = a.search(
+            args.query, limit=args.limit, ext=args.ext, path=args.path, tag=args.tag,
+            mode=args.mode, group_by_doc=args.group_by_doc, full=args.full,
+        )
+        result["_mode"] = "remote"
+        return result
+    root, vault_dir, conn = a, b, c
     try:
         embedder = sync.ensure_embedder(root, conn)
         result = pipeline.search(
@@ -427,7 +432,13 @@ def _setup_search(sub) -> None:
 
 
 def _cmd_read(args) -> dict:
-    cfg, root, vault_dir, conn = _local_context(args, needs_sync=False)
+    kind, a, b, c = _local_context(args, needs_sync=False)
+    if kind == "remote":
+        result = a.read(args.relpath, page=args.page, slide=args.slide, section=args.section,
+                        passage=args.passage, lines=args.lines, max_chars=args.max_chars)
+        result["_mode"] = "remote"
+        return result
+    vault_dir, conn = b, c
     try:
         result = read_mod.read_content(
             vault_dir,
@@ -459,9 +470,14 @@ def _setup_read(sub) -> None:
 
 
 def _cmd_render(args) -> dict:
-    cfg, root, vault_dir, conn = _local_context(args, needs_sync=False)
+    kind, a, b, c = _local_context(args, needs_sync=False)
+    out = Path(args.out).expanduser()
+    if kind == "remote":
+        result = a.render(args.relpath, page=args.page, slide=args.slide, out=out)
+        result["_mode"] = "remote"
+        return result
+    vault_dir, conn = b, c
     try:
-        out = Path(args.out).expanduser()
         return read_mod.render_page(vault_dir, args.relpath, args.page, out, slide=args.slide)
     finally:
         conn.close()
@@ -478,7 +494,12 @@ def _setup_render(sub) -> None:
 
 
 def _cmd_list(args) -> dict:
-    cfg, root, vault_dir, conn = _local_context(args, needs_sync=not args.no_sync)
+    kind, a, b, c = _local_context(args, needs_sync=not args.no_sync)
+    if kind == "remote":
+        result = a.list(ext=args.ext, path=args.path, tag=args.tag, limit=args.limit, sort=args.sort)
+        result["_mode"] = "remote"
+        return result
+    conn = c
     try:
         result = read_mod.list_docs(conn, ext=args.ext, path=args.path, tag=args.tag,
                                     limit=args.limit, sort=args.sort)
@@ -500,7 +521,12 @@ def _setup_list(sub) -> None:
 
 
 def _cmd_tags(args) -> dict:
-    cfg, root, vault_dir, conn = _local_context(args)
+    kind, a, b, c = _local_context(args)
+    if kind == "remote":
+        result = a.tags()
+        result["_mode"] = "remote"
+        return result
+    conn = c
     try:
         result = read_mod.collect_tags(conn)
         result["_mode"] = "local"
@@ -514,7 +540,10 @@ def _setup_tags(sub) -> None:
 
 
 def _cmd_links(args) -> dict:
-    cfg, root, vault_dir, conn = _local_context(args)
+    kind, a, b, c = _local_context(args)
+    if kind == "remote":
+        return {**a.links(args.relpath), "_mode": "remote"}
+    conn = c
     try:
         return read_mod.links_of(conn, args.relpath)
     finally:
@@ -528,7 +557,10 @@ def _setup_links(sub) -> None:
 
 
 def _cmd_backlinks(args) -> dict:
-    cfg, root, vault_dir, conn = _local_context(args)
+    kind, a, b, c = _local_context(args)
+    if kind == "remote":
+        return {**a.backlinks(args.relpath), "_mode": "remote"}
+    conn = c
     try:
         return read_mod.backlinks_of(conn, args.relpath)
     finally:
@@ -543,12 +575,17 @@ def _setup_backlinks(sub) -> None:
 
 def _cmd_open(args) -> dict:
     from . import paths as _paths
+    from .serve.remote import RemoteClient
 
     cfg = config.load_machine()
     force = "local" if args.local else ("remote" if args.remote else None)
     mode, root = resolve_mode(cfg, force)
     if mode == "remote":
-        raise _remote_unavailable()
+        remote = cfg.get("remote") or {}
+        client = RemoteClient(remote.get("url", ""), remote.get("token", ""), remote.get("pin", "") or "")
+        result = client.open(args.relpath)
+        result["_mode"] = "remote"
+        return result
     result = {
         "url": read_mod.open_url(root, args.relpath, "local"),
         "vault_id": read_mod.find_vault_id(root, _paths.read_marker(root).get("vault") or ""),
@@ -569,7 +606,17 @@ def _cmd_add(args) -> dict:
 
     from .index import store, sync
 
-    cfg, root, vault_dir, conn = _local_context(args, needs_sync=False)
+    kind, a, b, c = _local_context(args, needs_sync=False)
+    if kind == "remote":
+        result = a.add(
+            source=Path(args.source).expanduser() if args.source else None,
+            to=args.to or "00-Inbox",
+            title=args.title,
+            text=args.text,
+        )
+        result["_mode"] = "remote"
+        return result
+    root, conn = a, c
     try:
         def sync_fn():
             embedder = sync.ensure_embedder(root, conn)
@@ -700,6 +747,27 @@ def _setup_audit(sub) -> None:
     p.set_defaults(handler=_cmd_audit)
 
 
+# ── serve（API 服务） ───────────────────────────────────────────────
+def _cmd_serve(args) -> dict:
+    from . import paths as _paths
+    from .serve.api import serve
+
+    cfg = config.load_machine()
+    root = paths.find_local_root(cfg)
+    if root is None:
+        vp = (cfg.get("vault") or {}).get("path")
+        root = Path(vp).expanduser() if vp else None
+    serve(root, host=args.host, port=args.port)
+    return {"ok": True}  # 不可达（serve 阻塞）
+
+
+def _setup_serve(sub) -> None:
+    p = sub.add_parser("serve", help="启动查询 API（默认 127.0.0.1:27124，盘离线也照常启动）")
+    p.add_argument("--host")
+    p.add_argument("--port", type=int)
+    p.set_defaults(handler=_cmd_serve)
+
+
 # ── 组装 ────────────────────────────────────────────────────────────
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -754,6 +822,7 @@ COMMANDS["add"] = {"setup": _setup_add, "handler": _cmd_add, "help": "拷入 vau
 COMMANDS["token"] = {"setup": _setup_token, "handler": _cmd_token, "help": "设备 token 管理"}
 COMMANDS["session"] = {"setup": _setup_session, "handler": _cmd_session, "help": "浏览器会话管理"}
 COMMANDS["audit"] = {"setup": _setup_audit, "handler": _cmd_audit, "help": "审计日志读取"}
+COMMANDS["serve"] = {"setup": _setup_serve, "handler": _cmd_serve, "help": "启动查询 API"}
 
 
 if __name__ == "__main__":

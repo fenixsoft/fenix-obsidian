@@ -93,6 +93,25 @@ def pinned_request(
     """
     u = urlsplit(url if "://" in url else "https://" + url)
     host, port = u.hostname, u.port or 443
+    scheme = (u.scheme or "https").lower()
+    if scheme == "http":
+        # 明文 HTTP 仅用于本机测试 / 开发；生产经网关 TLS
+        conn = http.client.HTTPConnection(host, port, timeout=timeout)
+        try:
+            hdrs = dict(headers or {})
+            if token:
+                hdrs.setdefault("Authorization", f"Bearer {token}")
+            if body is not None:
+                hdrs.setdefault("Content-Type", "application/json")
+            req_path = path if path is not None else (u.path or "/")
+            conn.request(method, req_path, body=body, headers=hdrs)
+            resp = conn.getresponse()
+            return resp.status, resp.read()
+        finally:
+            try:
+                conn.close()
+            except OSError:
+                pass
     conn = http.client.HTTPSConnection(host, port, timeout=timeout, context=_unverified_context())
     try:
         conn.connect()
