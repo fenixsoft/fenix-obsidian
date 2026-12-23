@@ -1,0 +1,12 @@
+# fenix-obsidian 每日快照定时器（默认 03:30 本地时间触发）
+
+[Unit]
+Description=fenix-obsidian daily snapshot timer
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

@@ -768,6 +768,19 @@ def _setup_serve(sub) -> None:
     p.set_defaults(handler=_cmd_serve)
 
 
+# ── snapshot ────────────────────────────────────────────────────────
+def _cmd_snapshot(args) -> dict:
+    from .snapshot import take_snapshot
+
+    return take_snapshot()
+
+
+def _setup_snapshot(sub) -> None:
+    sub.add_parser("snapshot", help="立即执行一次快照（rsync 到 backup.dir，保留 keep_days）").set_defaults(
+        handler=_cmd_snapshot
+    )
+
+
 # ── 组装 ────────────────────────────────────────────────────────────
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -823,6 +836,7 @@ COMMANDS["token"] = {"setup": _setup_token, "handler": _cmd_token, "help": "设�
 COMMANDS["session"] = {"setup": _setup_session, "handler": _cmd_session, "help": "浏览器会话管理"}
 COMMANDS["audit"] = {"setup": _setup_audit, "handler": _cmd_audit, "help": "审计日志读取"}
 COMMANDS["serve"] = {"setup": _setup_serve, "handler": _cmd_serve, "help": "启动查询 API"}
+COMMANDS["snapshot"] = {"setup": _setup_snapshot, "handler": _cmd_snapshot, "help": "立即快照"}
 
 
 if __name__ == "__main__":

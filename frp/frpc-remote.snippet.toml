@@ -1,0 +1,14 @@
+# fenix-obsidian frp proxy 片段 —— 由 frp/apply.sh 追加到 /etc/frp/frpc-remote.toml。
+# 不含任何密钥；transport.useEncryption/useCompression 沿用既有配置风格。
+# proxyProtocolVersion = "v2"：frps 纯 TCP 映射下网关由此取回真实来源 IP（限流/审计）。
+# 注意：追加后需 systemctl restart frpc@remote 才生效，所有隧道瞬断数秒（apply.sh --apply 人工触发）。
+
+[[proxies]]
+name = "fenix-obsidian"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 27123
+remotePort = 27123
+transport.useEncryption = true
+transport.useCompression = true
+proxyProtocolVersion = "v2"

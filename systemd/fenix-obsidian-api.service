@@ -1,0 +1,19 @@
+# fenix-obsidian 查询 API systemd 用户单元（由 install.sh --server 安装）
+# ExecStart 的 bin/fob 路径由 __REPO_ROOT__ 替换为实际仓库根。
+# 盘离线也照常启动（离线语义由 API 自己处理：数据端点 503 disk_offline）。
+
+[Unit]
+Description=fenix-obsidian query API (fob serve)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=__REPO_ROOT__/bin/fob serve
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

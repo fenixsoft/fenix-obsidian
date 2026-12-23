@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
 # fob 启动器：优先用仓库 .venv 的 python，回退系统 python3，执行 fob.__main__。
+# 经软链（~/.local/bin/fob）调用时解析符号链接定位真实仓库根。
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  case "$SOURCE" in
+    /*) ;;
+    *) SOURCE="$DIR/$SOURCE" ;;
+  esac
+done
+SCRIPT_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
 REPO_ROOT="$(dirname "$SCRIPT_DIR")"
 
 if [ -x "$REPO_ROOT/.venv/bin/python" ]; then

@@ -1,0 +1,11 @@
+# fenix-obsidian 每日快照（由 fenix-obsidian-snapshot.timer 触发）
+# 盘离线时快照失败：ExitCode 非 0，journal 记录，不影响其他单元。
+
+[Unit]
+Description=fenix-obsidian daily snapshot (rsync)
+
+[Service]
+Type=oneshot
+ExecStart=__REPO_ROOT__/bin/fob snapshot
+# 快照失败不拉起其他动作；由 timer 次日再试
+SuccessExitStatus=0
