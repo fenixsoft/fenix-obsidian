@@ -1,0 +1,16 @@
+# fenix-obsidian 机器级配置（~/.config/fenix-obsidian/config.yaml，权限 0600）
+# 说明：
+#   vault.path  可选。指向 USB 挂载点（如 /mnt/usb-1tb）或 fenix-obsidian 根目录；
+#               不配置时按 /mnt/*、/media/*/*、/run/media/*/*、/Volumes/*、Windows 盘符自动发现
+#   remote      远端模式（盘不在本机时）：url 为网关地址；token 为设备 token（fob_…，只显示一次）；
+#               pin 为服务器证书 DER 的 SHA-256（sha256:…，fob init --server 输出）
+#   mode        auto | local | remote，默认 auto：先找本地盘，找不到再用 remote
+vault:
+  path: ""
+
+remote:
+  url: ""
+  token: ""
+  pin: ""
+
+mode: auto

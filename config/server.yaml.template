@@ -1,0 +1,39 @@
+# fenix-obsidian 服务器级配置（~/.config/fenix-obsidian/server.yaml，权限 0600）
+# 由 install.sh --server / fob init --server 生成，已存在则跳过，不覆盖人工改动。
+api:
+  host: "127.0.0.1"
+  port: 27124
+
+gateway:
+  host: "127.0.0.1"
+  port: 27123
+
+viewer:
+  host: "127.0.0.1"
+  port: 27125
+  # 公网会话是否可编辑（用户决定：默认可编辑，配合每日快照）
+  writable: true
+
+tls:
+  # 自签证书（fob init --server 生成于 ~/.config/fenix-obsidian/tls/）
+  # 日后换正式证书：替换这两个文件路径即可
+  cert: "~/.config/fenix-obsidian/tls/cert.pem"
+  key: "~/.config/fenix-obsidian/tls/key.pem"
+
+# 对外展示的入口 URL（深链 open 使用）
+public_url: "https://home.icyfenix.cn:27123"
+
+# 状态库：设备 token / 浏览器会话（审计 JSONL 在同目录）。MUST NOT 放 USB 盘。
+state_db: "~/.local/share/fenix-obsidian/server.sqlite"
+
+# 备份（每日快照）
+backup:
+  dir: "/backup/fenix-obsidian/snapshots"
+  keep_days: 14
+
+# 服务端 watcher 轮询间隔（秒）
+index:
+  watch_interval_s: 10
+
+# 内部信任头 X-Fob-Internal 的共享秘密（fob init --server 生成；网关与 API 一致）
+# internal_secret: ""
