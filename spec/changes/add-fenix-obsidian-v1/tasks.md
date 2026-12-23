@@ -310,11 +310,11 @@
 
 ## 10. 安装与运维
 
-- [ ] 10.1 新建 `install.sh`（harness 模式：依赖检查、.venv、pip、skill 软链到 `~/.agents/skills` 与 `~/.claude/skills`、`fob` 进 `~/.local/bin`、末尾 `fob status`，幂等）与 `install.ps1`（Windows 等价：`py -3`、pip、junction、`fob.cmd`）；`tests/test_install_static.py`（bash -n、PowerShell 基本语法、幂等分支存在）
-- [ ] 10.2 扩展 `install.sh --server [--start] [--dry-run]`：`viewer/setup.sh`、从模板生成 `server.yaml`（已存在跳过）、`fob init --server`（证书 / secret）、`viewer.env`、安装四个 systemd 单元（`--start` 才 `enable --now`；`--dry-run` 只打印落位清单与命令、不写不执行）；新建 `systemd/fenix-obsidian-api.service`、`systemd/fenix-obsidian-gateway.service`、`systemd/fenix-obsidian-snapshot.service`、`systemd/fenix-obsidian-snapshot.timer`
-- [ ] 10.3 新建 `frp/frpc-remote.snippet.toml`（含 `proxyProtocolVersion = "v2"`，无密钥）与 `frp/apply.sh`（默认 dry-run 打印 diff 与隧道瞬断告警；`--apply [--no-restart]` 备份、追加、重启、探测既有隧道 3080/8787/22222 与新 `/healthz`；`--config` 可指定）；`tests/test_frp_apply.py`（dry-run 不改文件、副本 apply 追加且幂等）
-- [ ] 10.4 新建 `fob/snapshot.py`（rsync 到 `backup.dir/YYYY-MM-DD/`、保留 `keep_days`、`fob snapshot` 子命令）；`tests/test_snapshot.py`
-- [ ] 10.5 新建 `docs/runbook.md`（部署顺序、frpc 重启影响与时机、指纹分发与 token 签发、离线语义、快照恢复、换证书、markport 升级）并更新 `README.md` 为快速开始
+- [x] 10.1 新建 `install.sh`（harness 模式：依赖检查、.venv、pip、skill 软链到 `~/.agents/skills` 与 `~/.claude/skills`、`fob` 进 `~/.local/bin`、末尾 `fob status`，幂等）与 `install.ps1`（Windows 等价：`py -3`、pip、junction、`fob.cmd`）；`tests/test_install_static.py`（bash -n、PowerShell 基本语法、幂等分支存在）
+- [x] 10.2 扩展 `install.sh --server [--start] [--dry-run]`：`viewer/setup.sh`、从模板生成 `server.yaml`（已存在跳过）、`fob init --server`（证书 / secret）、`viewer.env`、安装四个 systemd 单元（`--start` 才 `enable --now`；`--dry-run` 只打印落位清单与命令、不写不执行）；新建 `systemd/fenix-obsidian-api.service`、`systemd/fenix-obsidian-gateway.service`、`systemd/fenix-obsidian-snapshot.service`、`systemd/fenix-obsidian-snapshot.timer`
+- [x] 10.3 新建 `frp/frpc-remote.snippet.toml`（含 `proxyProtocolVersion = "v2"`，无密钥）与 `frp/apply.sh`（默认 dry-run 打印 diff 与隧道瞬断告警；`--apply [--no-restart]` 备份、追加、重启、探测既有隧道 3080/8787/22222 与新 `/healthz`；`--config` 可指定）；`tests/test_frp_apply.py`（dry-run 不改文件、副本 apply 追加且幂等）
+- [x] 10.4 新建 `fob/snapshot.py`（rsync 到 `backup.dir/YYYY-MM-DD/`、保留 `keep_days`、`fob snapshot` 子命令）；`tests/test_snapshot.py`
+- [x] 10.5 新建 `docs/runbook.md`（部署顺序、frpc 重启影响与时机、指纹分发与 token 签发、离线语义、快照恢复、换证书、markport 升级）并更新 `README.md` 为快速开始
 
 ## 11. 端到端验证
 
