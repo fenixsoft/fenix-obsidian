@@ -1,0 +1,12 @@
+# 人脉视图：带 people 属性的笔记
+filters:
+  and:
+    - file.hasProperty("people")
+views:
+  - type: table
+    name: 人脉
+    order:
+      - file.name
+      - people
+      - project
+      - date

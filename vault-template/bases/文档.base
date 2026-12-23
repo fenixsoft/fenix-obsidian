@@ -1,0 +1,12 @@
+# 文档视图：40-References 下的外部文档（pdf / docx / pptx / html 与同名摘要笔记）
+filters:
+  and:
+    - file.inFolder("40-References")
+views:
+  - type: table
+    name: 文档
+    order:
+      - file.name
+      - source
+      - url
+      - date

@@ -1,0 +1,6 @@
+# 可选：本地向量嵌入（bge-small-zh-v1.5，512 维）
+# 仅在需要混合检索的向量一路时安装：pip install -r requirements-embeddings.txt
+# 不安装或模型不可用时，fob 自动把 meta.embeddings 记为 disabled 并以纯词法工作，
+# 且绝不 import torch / transformers（惰性加载）。
+sentence-transformers>=3,<6
+torch>=2,<3

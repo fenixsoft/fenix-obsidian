@@ -1,0 +1,19 @@
+# fenix-obsidian TLS 网关 systemd 用户单元（由 install.sh --server 安装）
+# 需先完成 fob init --server（证书）与 viewer/setup.sh（markport）。
+
+[Unit]
+Description=fenix-obsidian TLS gateway
+After=network-online.target fenix-obsidian-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/node __REPO_ROOT__/server/gateway.mjs --config=%h/.config/fenix-obsidian/server.yaml
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+# 27123 需绑定监听；非特权端口无需 Capability
+
+[Install]
+WantedBy=default.target

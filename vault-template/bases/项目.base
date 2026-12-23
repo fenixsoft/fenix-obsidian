@@ -1,0 +1,15 @@
+# 项目视图：30-Projects 下带 project 或 status 属性的笔记
+filters:
+  or:
+    - file.hasProperty("project")
+    - and:
+        - file.inFolder("30-Projects")
+        - file.hasProperty("status")
+views:
+  - type: table
+    name: 项目
+    order:
+      - file.name
+      - status
+      - project
+      - date
