@@ -248,11 +248,11 @@
 
 ## 1. 仓库脚手架
 
-- [ ] 1.1 新建 `requirements.txt`（jieba、python-pptx、python-docx、PyMuPDF、beautifulsoup4、numpy，固定主版本）与 `requirements-embeddings.txt`（torch、sentence-transformers 可选），`pytest.ini` 指向 `tests/`
-- [ ] 1.2 新建 `bin/fob` 启动器（优先用仓库 `.venv` 的 python，回退 `python3`，执行 `fob.__main__`）与 `fob/__init__.py`（`__version__`）、`fob/__main__.py`（`python -m fob` 等价入口）
-- [ ] 1.3 新建 `tests/fixtures/make_fixtures.py`：运行时用 PyMuPDF / python-docx / python-pptx 动态生成样例 pdf（3 页，其中 1 页无文本层）、docx（标题 + 表格）、pptx（5 页，第 3 页含备注）、并写 md / html 样例到指定目录；`tests/conftest.py` 提供 `fixture_vault` 临时 vault
-- [ ] 1.4 新建 `scripts/guard-no-data.sh`（pre-commit：拒绝暂存的 `vaults/`、`index/`、`vendor/`、`*.sqlite*`、`*.pem`、`*.key`、`*.pdf`、`*.docx`、`*.pptx`、`*.xlsx`）与 `scripts/install-hooks.sh`；核对 `.gitignore`：`/index/`、`/vaults/`、`/vendor/` 根锚定（不得误排除 `fob/index/` 包）、无 fixtures 二进制放行规则、证书 / sqlite / 文档全局忽略；`tests/test_guard.py` 覆盖拦截与放行
-- [ ] 1.5 在全新 venv 中 `pip install -r requirements.txt` 成功，`pytest -q` 通过
+- [x] 1.1 新建 `requirements.txt`（jieba、python-pptx、python-docx、PyMuPDF、beautifulsoup4、numpy，固定主版本）与 `requirements-embeddings.txt`（torch、sentence-transformers 可选），`pytest.ini` 指向 `tests/`
+- [x] 1.2 新建 `bin/fob` 启动器（优先用仓库 `.venv` 的 python，回退 `python3`，执行 `fob.__main__`）与 `fob/__init__.py`（`__version__`）、`fob/__main__.py`（`python -m fob` 等价入口）
+- [x] 1.3 新建 `tests/fixtures/make_fixtures.py`：运行时用 PyMuPDF / python-docx / python-pptx 动态生成样例 pdf（3 页，其中 1 页无文本层）、docx（标题 + 表格）、pptx（5 页，第 3 页含备注）、并写 md / html 样例到指定目录；`tests/conftest.py` 提供 `fixture_vault` 临时 vault
+- [x] 1.4 新建 `scripts/guard-no-data.sh`（pre-commit：拒绝暂存的 `vaults/`、`index/`、`vendor/`、`*.sqlite*`、`*.pem`、`*.key`、`*.pdf`、`*.docx`、`*.pptx`、`*.xlsx`）与 `scripts/install-hooks.sh`；核对 `.gitignore`：`/index/`、`/vaults/`、`/vendor/` 根锚定（不得误排除 `fob/index/` 包）、无 fixtures 二进制放行规则、证书 / sqlite / 文档全局忽略；`tests/test_guard.py` 覆盖拦截与放行
+- [x] 1.5 在全新 venv 中 `pip install -r requirements.txt` 成功，`pytest -q` 通过
 
 ## 2. fob 基础：配置、盘布局、CLI 框架
 
