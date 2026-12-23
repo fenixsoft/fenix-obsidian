@@ -56,10 +56,21 @@ else
       echo "降级路径：网关的「资料库离线」页与 fob search/read 不依赖查看器，可先不部署查看器。" >&2
       exit 1
     fi
-    node scripts/patch-obsidian-mobile.js
+    # update-obsidian-mobile.js 内部已对 bundle 应用补丁；此处以 CLI 形态
+    # 再跑一次作为显式校验（PATCHES 为空时为无操作），参数为解压出的 app.js
+    node scripts/patch-obsidian-mobile.js vendor/obsidian-mobile/app.js
   )
   mkdir -p "$VENDOR_DIR"
   touch "$BUNDLE_MARKER"
+fi
+
+# bundle 落位：update 脚本产物在 markport/vendor/obsidian-mobile（仓库内部），
+# 以 symlink 暴露到仓库根 vendor/obsidian-mobile（幂等；test -d 直达真身）
+if [ -d "$MARKPORT_DIR/vendor/obsidian-mobile" ]; then
+  ln -sfn "$MARKPORT_DIR/vendor/obsidian-mobile" "$VENDOR_DIR/obsidian-mobile"
+else
+  echo "错误：未发现 $MARKPORT_DIR/vendor/obsidian-mobile，bundle 处理步骤未完成。" >&2
+  exit 1
 fi
 
 # ── ③ 运行时依赖（幂等）──────────────────────────────────────────

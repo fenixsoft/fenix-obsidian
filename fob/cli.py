@@ -588,9 +588,11 @@ def _cmd_open(args) -> dict:
         result = client.open(args.relpath)
         result["_mode"] = "remote"
         return result
+    vault_name = _paths.read_marker(root).get("vault") or ""
     result = {
         "url": read_mod.open_url(root, args.relpath, "local"),
-        "vault_id": read_mod.find_vault_id(root, _paths.read_marker(root).get("vault") or ""),
+        # registry.json 缺失/无匹配时回退盘名，与 serve/api._vault_id 行为一致
+        "vault_id": read_mod.find_vault_id(root, vault_name) or vault_name,
     }
     result["_mode"] = "local"
     return result

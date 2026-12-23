@@ -150,6 +150,9 @@ def sync_disk(
         res = extract_document(file)
         if res.status != "ok":
             stats["errors"] += 1
+        # 段落切块：超长段落按 chunk_chars/overlap 切分并标注 chunk: "k/n"
+        # （specs/content-extraction「段落切块」MUST；不足 max_chars 原样保留）
+        passages = chunk_passages(res.passages, max_chars=chunk_chars, overlap=overlap)
         # 清掉旧行（若为更新）
         store.delete_doc(conn, rel)
         doc_id = store.upsert_doc(
@@ -166,7 +169,7 @@ def sync_disk(
             indexed_at=now,
         )
         title_tokens = tokenize.tokenize(res.title or file.stem)
-        for ord_, ps in enumerate(res.passages):
+        for ord_, ps in enumerate(passages):
             text = ps.text or ""
             ntok = len(tokenize.tokenize(text).split(" ")) if text else 0
             pid = store.add_passage(
@@ -194,7 +197,7 @@ def sync_disk(
             store.add_link(conn, rel, link["target"])
         conn.execute(
             "UPDATE docs SET n_passages=? WHERE doc_id=?",
-            (len(res.passages), doc_id),
+            (len(passages), doc_id),
         )
         stats["extracted"] += 1
 

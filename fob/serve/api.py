@@ -340,7 +340,12 @@ class FobAPI:
         ip = handler.client_address[0]
         if ip not in ("127.0.0.1", "::1"):
             return False
-        return handler.headers.get("X-Fob-Internal", "") == (self.internal_secret or "")
+        secret = self.internal_secret or ""
+        if not secret:
+            # 未配置 internal_secret（未 init --server）：内部通道一律关闭，
+            # 绝不允许空头 == 空密钥的恒真旁路（否则 loopback 免 Bearer 判权）
+            return False
+        return handler.headers.get("X-Fob-Internal", "") == secret
 
     def h_session_create(self, ctx) -> dict:
         token = (ctx["json"] or {}).get("token", "")
@@ -576,6 +581,7 @@ def make_handler(api: FobAPI):
                     body = self._read_body_limited(limit)
                     if body is None:
                         raise FobError("payload_too_large", "请求体超过上限")
+                self._req_body = body  # 缓存供审计提取查询词（specs/auth-and-audit）
             except FobError as e:
                 self._audit(op, principal, ip, path, 413, started, request_id)
                 self._send_error_obj(e, request_id)
@@ -675,6 +681,38 @@ def make_handler(api: FobAPI):
                     return
             self._send_json(404, {"error": {"code": "not_found", "message": "未知内部端点", "hint": ""}}, request_id)
 
+        def _search_query_from_body(self) -> str:
+            """从已读请求体提取 search 查询词（仅定位用途，供审计 arg）。"""
+            body = getattr(self, "_req_body", b"")
+            if not body:
+                return ""
+            try:
+                data = json.loads(body.decode("utf-8"))
+            except ValueError:
+                return ""
+            if isinstance(data, dict):
+                q = data.get("query")
+                if isinstance(q, str) and q.strip():
+                    return q.strip()
+            return ""
+
+        def _audit_arg(self, op: str, path: str) -> str:
+            """审计 arg：URL query string 优先；search 并入 POST body 查询词。
+
+            只记定位信息（查询词 / 资源标识），不记 Bearer token 与任何响应
+            片段文本（specs/auth-and-audit「审计可读且不泄密」）。
+            """
+            arg = path
+            qs = urlsplit(self.path).query
+            if qs:
+                arg = f"{path}?{qs}"
+            if op == "search":
+                query = self._search_query_from_body()
+                if query:
+                    sep = "&" if "?" in arg else "?"
+                    arg = f"{arg}{sep}q={query}"
+            return arg
+
         def _audit(self, op: str, principal: str, ip: str, path: str, status: int,
                    started: float, request_id: str) -> None:
             try:
@@ -683,7 +721,7 @@ def make_handler(api: FobAPI):
                     op=op or path,
                     principal=principal,
                     ip=ip,
-                    arg=path + (f"?{urlsplit(self.path).query}" if urlsplit(self.path).query else ""),
+                    arg=self._audit_arg(op, path),
                     status=status,
                     ms=int((time.perf_counter() - started) * 1000),
                     request_id=request_id,
