@@ -234,6 +234,8 @@ def _cmd_status(args) -> dict:
 def _setup_status(sub) -> None:
     p = sub.add_parser("status", help="报告盘 / 待增量 / 远端可达性 / embeddings / 服务端口")
     p.set_defaults(handler=_cmd_status)
+    d = sub.add_parser("doctor", help="同 status（健康体检别名）")
+    d.set_defaults(handler=_cmd_status)
 
 
 # ── init ────────────────────────────────────────────────────────────
@@ -819,7 +821,7 @@ def main(argv: list[str] | None = None) -> int:
         return 130
 
 
-COMMANDS["status"] = {"setup": _setup_status, "handler": _cmd_status, "help": "报告盘 / 待增量 / 远端 / embeddings / 服务端口"}
+COMMANDS["status"] = {"setup": _setup_status, "handler": _cmd_status, "help": "报告盘 / 待增量 / 远端 / embeddings / 服务端口（doctor 为别名）"}
 COMMANDS["init"] = {"setup": _setup_init, "handler": _cmd_init, "help": "初始化盘或服务器"}
 COMMANDS["config"] = {"setup": _setup_config, "handler": _cmd_config, "help": "配置读写"}
 COMMANDS["index"] = {"setup": _setup_index, "handler": _cmd_index, "help": "增量 / 全量索引"}
