@@ -286,9 +286,9 @@
 
 ## 6. API、鉴权、审计
 
-- [ ] 6.1 新建 `fob/auth.py`（服务器本地 `server.sqlite`：token 只存 sha256、scopes、TTL、`last_used_at`、撤销；会话 sid 哈希存储、7 天；`token create/list/revoke`、`session list/revoke` 子命令接入 `fob/cli.py`）与 `fob/audit.py`（JSONL、字段集、不记 token / 片段、`audit --tail/--op`）；`tests/test_auth.py`
-- [ ] 6.2 新建 `fob/serve/api.py`（`ThreadingHTTPServer`：`/health`、全部 `/api/*`、Bearer 自校验、scope 判权、路径穿越防护、1 MB / 100 MB 上限、`X-Fob-Request-Id`、盘离线 503 `disk_offline`、内部会话端点（loopback + `X-Fob-Internal`）、审计写入、watcher 线程）；`tests/test_api.py`
-- [ ] 6.3 新建 `fob/serve/remote.py`（远端模式客户端：`ssl` 手动指纹校验、Bearer、与本地同构的 JSON + `_mode: remote`）；`tests/test_cli.py` 补两种模式同构场景（指向测试 API）
+- [x] 6.1 新建 `fob/auth.py`（服务器本地 `server.sqlite`：token 只存 sha256、scopes、TTL、`last_used_at`、撤销；会话 sid 哈希存储、7 天；`token create/list/revoke`、`session list/revoke` 子命令接入 `fob/cli.py`）与 `fob/audit.py`（JSONL、字段集、不记 token / 片段、`audit --tail/--op`）；`tests/test_auth.py`
+- [x] 6.2 新建 `fob/serve/api.py`（`ThreadingHTTPServer`：`/health`、全部 `/api/*`、Bearer 自校验、scope 判权、路径穿越防护、1 MB / 100 MB 上限、`X-Fob-Request-Id`、盘离线 503 `disk_offline`、内部会话端点（loopback + `X-Fob-Internal`）、审计写入、watcher 线程）；`tests/test_api.py`
+- [x] 6.3 新建 `fob/serve/remote.py`（远端模式客户端：`ssl` 手动指纹校验、Bearer、与本地同构的 JSON + `_mode: remote`）；`tests/test_cli.py` 补两种模式同构场景（指向测试 API）
 
 ## 7. 网关
 
