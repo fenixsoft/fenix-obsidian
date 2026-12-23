@@ -520,7 +520,11 @@ export async function main(argv = process.argv.slice(2)) {
   const cfg = loadConfig(configPath);
   const gw = await createGateway(cfg);
   gw.disk.start();
-  gw.front.listen(cfg.gateway.port, cfg.gateway.host);
+  await new Promise((resolve, reject) => {
+    gw.front.listen(cfg.gateway.port, cfg.gateway.host, resolve);
+    gw.front.on("error", reject);
+  });
+  const actualPort = gw.front.address().port;
   const close = () => {
     gw.disk.stop();
     gw.front.close();
@@ -530,7 +534,7 @@ export async function main(argv = process.argv.slice(2)) {
   process.on("SIGINT", close);
   console.log(JSON.stringify({
     ok: true,
-    listening: `${cfg.gateway.host}:${cfg.gateway.port}`,
+    listening: `${cfg.gateway.host}:${actualPort}`,
     api: `${cfg.api.host}:${cfg.api.port}`,
     viewer: `${cfg.viewer.host}:${cfg.viewer.port}`,
     writable: cfg.viewer.writable,
