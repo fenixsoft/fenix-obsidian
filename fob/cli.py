@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 from . import __version__, config, init as init_mod, paths, tls
+from . import read as read_mod
 from .errors import FobError, EXIT_UNAVAILABLE, not_configured
 
 # 命令注册表：name -> dict(setup=fn(sub), handler=fn(args)->dict)
@@ -335,6 +336,271 @@ def _setup_index(sub) -> None:
     p.set_defaults(handler=_cmd_index)
 
 
+# ── 检索与读取（本地引擎；远端模式在 serve 落地后接入 remote.py）─────
+def _local_context(args, needs_sync: bool = True):
+    """解析本地模式上下文 (root, vault_dir, conn)；远端模式转 FobError。"""
+    from .index import store, sync
+    from . import paths as _paths
+    from .errors import disk_offline, needs_index
+
+    cfg = config.load_machine()
+    force = "local" if args.local else ("remote" if args.remote else None)
+    mode, root = resolve_mode(cfg, force)
+    if mode == "remote":
+        raise FobError(
+            "remote_unavailable",
+            "该命令的远端模式需要服务器端 API（fob serve）",
+            "在服务器本机执行，或部署 fob serve 后重试",
+        )
+    if not (root / ".fob-disk").is_file():
+        raise disk_offline(str(root))
+    db = root / "index" / "fob.sqlite"
+    conn = store.create_db(db)
+    vault_name = _paths.read_marker(root).get("vault") or config.load_disk(root).get("vault") or ""
+    vault_dir = root / "vaults" / vault_name
+    if needs_sync:
+        ok, n = sync.ensure_ready(root, conn)
+        if not ok:
+            conn.close()
+            raise needs_index(n)
+    return cfg, root, vault_dir, conn
+
+
+def _remote_unavailable() -> FobError:
+    return FobError(
+        "remote_unavailable",
+        "该命令的远端模式需要服务器端 API（fob serve）",
+        "在服务器本机执行，或部署 fob serve 后重试",
+    )
+
+
+def _parse_lines(value: str | None):
+    if not value:
+        return None
+    try:
+        a, b = value.split("-", 1)
+        return int(a), int(b)
+    except ValueError:
+        raise FobError("bad_request", "--lines 形如 10-20")
+
+
+def _cmd_search(args) -> dict:
+    import time as _time
+
+    from .index import sync
+    from .search import pipeline
+
+    cfg, root, vault_dir, conn = _local_context(args, needs_sync=not args.no_sync)
+    try:
+        embedder = sync.ensure_embedder(root, conn)
+        result = pipeline.search(
+            conn,
+            args.query,
+            limit=args.limit,
+            ext=args.ext,
+            path=args.path,
+            tag=args.tag,
+            mode=args.mode,
+            group_by_doc=args.group_by_doc,
+            full=args.full,
+            embedder=embedder,
+            open_url_fn=read_mod.make_open_url_fn(root, "local"),
+        )
+        result["_mode"] = "local"
+        return result
+    finally:
+        conn.close()
+
+
+def _setup_search(sub) -> None:
+    p = sub.add_parser("search", help="混合检索：词法 + trigram + 向量（RRF 融合）")
+    p.add_argument("query")
+    p.add_argument("--limit", type=int, default=10)
+    p.add_argument("--ext", help="按扩展名过滤，如 pdf,pptx")
+    p.add_argument("--path", help="按 relpath 前缀过滤")
+    p.add_argument("--tag", help="按标签过滤（frontmatter tags 或正文 #标签）")
+    p.add_argument("--mode", choices=["auto", "lexical", "hybrid"], default="auto")
+    p.add_argument("--group-by-doc", action="store_true")
+    p.add_argument("--full", action="store_true", help="附完整段落 text")
+    p.add_argument("--no-sync", action="store_true", help="跳过检索前的有界增量同步")
+    p.set_defaults(handler=_cmd_search)
+
+
+def _cmd_read(args) -> dict:
+    cfg, root, vault_dir, conn = _local_context(args, needs_sync=False)
+    try:
+        result = read_mod.read_content(
+            vault_dir,
+            args.relpath,
+            page=args.page,
+            slide=args.slide,
+            section=args.section,
+            passage_no=args.passage,
+            lines=_parse_lines(args.lines),
+            max_chars=args.max_chars,
+            conn=conn,
+        )
+        result["_mode"] = "local"
+        return result
+    finally:
+        conn.close()
+
+
+def _setup_read(sub) -> None:
+    p = sub.add_parser("read", help="从原文件按定位读取正文（不依赖索引）")
+    p.add_argument("relpath")
+    p.add_argument("--page", type=int)
+    p.add_argument("--slide", type=int)
+    p.add_argument("--section")
+    p.add_argument("--passage", type=int, help="索引中第 K 段（1 起）")
+    p.add_argument("--lines", help="纯文本行区间，如 10-20")
+    p.add_argument("--max-chars", type=int)
+    p.set_defaults(handler=_cmd_read)
+
+
+def _cmd_render(args) -> dict:
+    cfg, root, vault_dir, conn = _local_context(args, needs_sync=False)
+    try:
+        out = Path(args.out).expanduser()
+        return read_mod.render_page(vault_dir, args.relpath, args.page, out, slide=args.slide)
+    finally:
+        conn.close()
+
+
+def _setup_render(sub) -> None:
+    p = sub.add_parser("render", help="把 PDF 页 / PPTX 幻灯片渲成 PNG")
+    p.add_argument("relpath")
+    p.add_argument("--page", type=int)
+    p.add_argument("--slide", type=int)
+    p.add_argument("--out", required=True, help="输出 PNG 路径")
+    p.add_argument("--dpi", type=int, default=150)
+    p.set_defaults(handler=_cmd_render)
+
+
+def _cmd_list(args) -> dict:
+    cfg, root, vault_dir, conn = _local_context(args, needs_sync=not args.no_sync)
+    try:
+        result = read_mod.list_docs(conn, ext=args.ext, path=args.path, tag=args.tag,
+                                    limit=args.limit, sort=args.sort)
+        result["_mode"] = "local"
+        return result
+    finally:
+        conn.close()
+
+
+def _setup_list(sub) -> None:
+    p = sub.add_parser("list", help="列出已索引文件")
+    p.add_argument("--ext")
+    p.add_argument("--path")
+    p.add_argument("--tag")
+    p.add_argument("--limit", type=int, default=100)
+    p.add_argument("--sort", choices=["mtime", "title"], default="mtime")
+    p.add_argument("--no-sync", action="store_true")
+    p.set_defaults(handler=_cmd_list)
+
+
+def _cmd_tags(args) -> dict:
+    cfg, root, vault_dir, conn = _local_context(args)
+    try:
+        result = read_mod.collect_tags(conn)
+        result["_mode"] = "local"
+        return result
+    finally:
+        conn.close()
+
+
+def _setup_tags(sub) -> None:
+    sub.add_parser("tags", help="统计 frontmatter tags 与正文 #标签").set_defaults(handler=_cmd_tags)
+
+
+def _cmd_links(args) -> dict:
+    cfg, root, vault_dir, conn = _local_context(args)
+    try:
+        return read_mod.links_of(conn, args.relpath)
+    finally:
+        conn.close()
+
+
+def _setup_links(sub) -> None:
+    p = sub.add_parser("links", help="笔记的出链（wikilink）")
+    p.add_argument("relpath")
+    p.set_defaults(handler=_cmd_links)
+
+
+def _cmd_backlinks(args) -> dict:
+    cfg, root, vault_dir, conn = _local_context(args)
+    try:
+        return read_mod.backlinks_of(conn, args.relpath)
+    finally:
+        conn.close()
+
+
+def _setup_backlinks(sub) -> None:
+    p = sub.add_parser("backlinks", help="笔记的反链（wikilink）")
+    p.add_argument("relpath")
+    p.set_defaults(handler=_cmd_backlinks)
+
+
+def _cmd_open(args) -> dict:
+    from . import paths as _paths
+
+    cfg = config.load_machine()
+    force = "local" if args.local else ("remote" if args.remote else None)
+    mode, root = resolve_mode(cfg, force)
+    if mode == "remote":
+        raise _remote_unavailable()
+    result = {
+        "url": read_mod.open_url(root, args.relpath, "local"),
+        "vault_id": read_mod.find_vault_id(root, _paths.read_marker(root).get("vault") or ""),
+    }
+    result["_mode"] = "local"
+    return result
+
+
+def _setup_open(sub) -> None:
+    p = sub.add_parser("open", help="输出查看器深链 URL")
+    p.add_argument("relpath")
+    p.add_argument("--page", type=int)
+    p.set_defaults(handler=_cmd_open)
+
+
+def _cmd_add(args) -> dict:
+    import time as _time
+
+    from .index import store, sync
+
+    cfg, root, vault_dir, conn = _local_context(args, needs_sync=False)
+    try:
+        def sync_fn():
+            embedder = sync.ensure_embedder(root, conn)
+            t0 = _time.perf_counter()
+            stats = sync.sync_disk(root, conn, embedder=embedder)
+            stats["took_ms"] = int((_time.perf_counter() - t0) * 1000)
+            return stats
+
+        result = read_mod.add_to_vault(
+            root, conn,
+            source=Path(args.source).expanduser() if args.source else None,
+            to=args.to or "00-Inbox",
+            title=args.title,
+            text=args.text,
+            sync_fn=sync_fn,
+        )
+        result["_mode"] = "local"
+        return result
+    finally:
+        conn.close()
+
+
+def _setup_add(sub) -> None:
+    p = sub.add_parser("add", help="把文件 / 目录拷入 vault（sha256 去重），或 --text 直接写笔记")
+    p.add_argument("source", nargs="?", help="文件或目录")
+    p.add_argument("--to", help="vault 内目标目录，默认 00-Inbox")
+    p.add_argument("--title", help="笔记标题（--text 模式）")
+    p.add_argument("--text", help="直接写一条 md 笔记")
+    p.set_defaults(handler=_cmd_add)
+
+
 # ── 组装 ────────────────────────────────────────────────────────────
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -377,6 +643,15 @@ COMMANDS["status"] = {"setup": _setup_status, "handler": _cmd_status, "help": "�
 COMMANDS["init"] = {"setup": _setup_init, "handler": _cmd_init, "help": "初始化盘或服务器"}
 COMMANDS["config"] = {"setup": _setup_config, "handler": _cmd_config, "help": "配置读写"}
 COMMANDS["index"] = {"setup": _setup_index, "handler": _cmd_index, "help": "增量 / 全量索引"}
+COMMANDS["search"] = {"setup": _setup_search, "handler": _cmd_search, "help": "混合检索"}
+COMMANDS["read"] = {"setup": _setup_read, "handler": _cmd_read, "help": "按定位读取原文"}
+COMMANDS["render"] = {"setup": _setup_render, "handler": _cmd_render, "help": "PDF/PPTX 页渲染为 PNG"}
+COMMANDS["list"] = {"setup": _setup_list, "handler": _cmd_list, "help": "列出已索引文件"}
+COMMANDS["tags"] = {"setup": _setup_tags, "handler": _cmd_tags, "help": "标签统计"}
+COMMANDS["links"] = {"setup": _setup_links, "handler": _cmd_links, "help": "wikilink 出链"}
+COMMANDS["backlinks"] = {"setup": _setup_backlinks, "handler": _cmd_backlinks, "help": "wikilink 反链"}
+COMMANDS["open"] = {"setup": _setup_open, "handler": _cmd_open, "help": "查看器深链"}
+COMMANDS["add"] = {"setup": _setup_add, "handler": _cmd_add, "help": "拷入 vault 或写笔记"}
 
 
 if __name__ == "__main__":
