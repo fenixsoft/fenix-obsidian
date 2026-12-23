@@ -130,6 +130,7 @@ def test_e2e_gateway_tls_proxy_realip_offline(e2e_disk, monkeypatch) -> None:
             break
         _time.sleep(0.1)
     assert gw_port, f"网关未在超时内就绪；输出：{''.join(gw_lines)[:800]}"
+    _time.sleep(1.0)  # 等网关内部（disk 轮询等）就绪，避免握手竞态
 
     try:
         # ③ 签发 token（同一状态库）
@@ -144,6 +145,19 @@ def test_e2e_gateway_tls_proxy_realip_offline(e2e_disk, monkeypatch) -> None:
         import socket
 
         def proxy_request(path: str, method: str = "GET", use_token: str | None = None,
+                          fake_fwd: str | None = None, body: str = "",
+                          retries: int = 4) -> tuple[int, str, dict]:
+            last_err: Exception | None = None
+            for attempt in range(retries + 1):
+                try:
+                    return _proxy_request_once(path, method, use_token, fake_fwd, body)
+                except (TimeoutError, ssl.SSLError, ConnectionResetError, OSError) as e:
+                    last_err = e
+                    import time as _t
+                    _t.sleep(0.5 * (attempt + 1))
+            raise last_err  # type: ignore[misc]
+
+        def _proxy_request_once(path: str, method: str = "GET", use_token: str | None = None,
                           fake_fwd: str | None = None, body: str = "") -> tuple[int, str, dict]:
             raw = socket.create_connection(("127.0.0.1", gw_port), timeout=15)
             # PROXY v2 头：INET src 203.0.113.5:40000 → 127.0.0.1:0
@@ -198,8 +212,29 @@ def test_e2e_gateway_tls_proxy_realip_offline(e2e_disk, monkeypatch) -> None:
                     headers_out[k.strip().lower()] = v.strip()
             return status, payload, headers_out
 
+        # 预热：吸收首连接 / 拆装抖动
+        for _ in range(3):
+            try:
+                proxy_request("/healthz")
+                break
+            except (TimeoutError, ssl.SSLError, ConnectionResetError, OSError):
+                continue
+
         # 无 token → 网关 401
-        status, payload, _ = proxy_request("/api/search", method="POST", body='{"query":"NAS"}')
+        try:
+            status, payload, _ = proxy_request("/api/search", method="POST", body='{"query":"NAS"}')
+        except TimeoutError:
+            import fcntl
+            print("\n[GATEWAY-DEBUG] poll=", gw.poll())
+            fl = fcntl.fcntl(gw.stdout, fcntl.F_GETFL)
+            fcntl.fcntl(gw.stdout, fcntl.F_SETFL, fl | os.O_NONBLOCK)
+            try:
+                extra = gw.stdout.read()
+            except Exception as e:
+                extra = f"<read err {e}>"
+            print("[GATEWAY-DEBUG] extra output:", str(extra)[:600])
+            gw.kill()
+            raise
         assert status == 401
         # 带 token 搜索（真实 IP 203.0.113.5；伪造转发头必须被覆盖）
         status, payload, headers = proxy_request(

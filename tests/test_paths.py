@@ -37,11 +37,10 @@ def test_vault_path_pointing_at_root(tmp_path: Path) -> None:
     assert found == root
 
 
-def test_vault_path_pointing_at_mount(tmp_path: Path) -> Path:
+def test_vault_path_pointing_at_mount(tmp_path: Path) -> None:
     root = _make_disk(tmp_path)
     found = paths.find_local_root({"vault": {"path": str(tmp_path)}}, mounts=[])
     assert found == root
-    return root
 
 
 def test_vault_path_missing_marker_returns_none(tmp_path: Path) -> None:
