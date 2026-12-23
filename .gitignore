@@ -1,6 +1,7 @@
 # ── 资料 / 索引 / 证书：永不入库（设计文档 §2 反目标）──────────────────
-vaults/
-index/
+# 只锚定仓库根：真正 的资料在 USB 盘上；fob/index/ 是 Python 包，不能被误排除
+/vaults/
+/index/
 *.sqlite
 *.sqlite-*
 *.sqlite3
@@ -11,11 +12,9 @@ index/
 *.docx
 *.pptx
 *.xlsx
-!tests/fixtures/**
-!docs/**/*.pdf
 
 # ── 第三方 / 构建产物 ───────────────────────────────────────────────
-vendor/
+/vendor/
 node_modules/
 dist/
 build/
