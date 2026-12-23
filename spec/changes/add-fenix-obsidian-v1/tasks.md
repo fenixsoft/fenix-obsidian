@@ -318,5 +318,5 @@
 
 ## 11. 端到端验证
 
-- [ ] 11.1 新建 `tests/test_e2e.py`：临时盘 → `fob init` → 放入 fixtures → `fob index` → 本地 `search`（中文两字词、IP、标题加权）→ `read`/`open`/`add` → 启动测试 API + 测试网关（自签证书）→ 用 PROXY v2 客户端经 TLS 以 token 搜索（JSON 与本地同构、审计含真实 IP）→ 断开盘目录后 503 `disk_offline` 且鉴权仍正常
-- [ ] 11.2 全量验证：`pytest -q`、`node --test server/test` 全绿；`git ls-files` 不含任何资料 / 证书 / sqlite / 文档二进制；`bash scripts/guard-no-data.sh` 对当前暂存区通过；`bash install.sh` 在临时 HOME 下退出 0 且 `fob --version` 可用
+- [x] 11.1 新建 `tests/test_e2e.py`：临时盘 → `fob init` → 放入 fixtures → `fob index` → 本地 `search`（中文两字词、IP、标题加权）→ `read`/`open`/`add` → 启动测试 API + 测试网关（自签证书）→ 用 PROXY v2 客户端经 TLS 以 token 搜索（JSON 与本地同构、审计含真实 IP）→ 断开盘目录后 503 `disk_offline` 且鉴权仍正常
+- [x] 11.2 全量验证：`pytest -q`、`node --test server/test` 全绿；`git ls-files` 不含任何资料 / 证书 / sqlite / 文档二进制；`bash scripts/guard-no-data.sh` 对当前暂存区通过；`bash install.sh` 在临时 HOME 下退出 0 且 `fob --version` 可用
