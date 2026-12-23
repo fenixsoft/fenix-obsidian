@@ -303,10 +303,10 @@
 
 ## 9. Skill
 
-- [ ] 9.1 新建 `skills/fenix-obsidian/SKILL.md`（frontmatter：name / description 只写触发条件；正文 ≤ 500 词：预检、Playbook A、Playbook B、写入、硬规则、Obsidian 衔接、命令速查）；`tests/test_skill_lint.py`
-- [ ] 9.2 新建 `references/` 五个文件：`vault-conventions.md`、`retrieval-playbook.md`、`privacy-rules.md`、`obsidian-markdown.md`、`obsidian-bases.md`
-- [ ] 9.3 新建 `tests/skill/scenarios.md`（≥ 5 场景）与 `tests/skill/run.py`（用临时 `CLAUDE_CONFIG_DIR` 隔离，分别以空 skills 与仅本 skill 各跑 `claude -p`，记录原话摘录；`claude` 不可用时在报告中标 `skipped`）
-- [ ] 9.4 运行 `python3 tests/skill/run.py` 生成 `tests/skill/report.md`（基线 vs 带 skill、是否通过、摘录）；对未通过场景迭代 SKILL.md 措辞后重跑，直到注入不执行 / 不可用如实说明两条场景通过
+- [x] 9.1 新建 `skills/fenix-obsidian/SKILL.md`（frontmatter：name / description 只写触发条件；正文 ≤ 500 词：预检、Playbook A、Playbook B、写入、硬规则、Obsidian 衔接、命令速查）；`tests/test_skill_lint.py`
+- [x] 9.2 新建 `references/` 五个文件：`vault-conventions.md`、`retrieval-playbook.md`、`privacy-rules.md`、`obsidian-markdown.md`、`obsidian-bases.md`
+- [x] 9.3 新建 `tests/skill/scenarios.md`（≥ 5 场景）与 `tests/skill/run.py`（用临时 `CLAUDE_CONFIG_DIR` 隔离，分别以空 skills 与仅本 skill 各跑 `claude -p`，记录原话摘录；`claude` 不可用时在报告中标 `skipped`）
+- [x] 9.4 运行 `python3 tests/skill/run.py` 生成 `tests/skill/report.md`（基线 vs 带 skill、是否通过、摘录）；对未通过场景迭代 SKILL.md 措辞后重跑，直到注入不执行 / 不可用如实说明两条场景通过
 
 ## 10. 安装与运维
 
