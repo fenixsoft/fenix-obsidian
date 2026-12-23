@@ -300,6 +300,41 @@ def _setup_config(sub) -> None:
     ps.set_defaults(handler=_cmd_config)
 
 
+# ── index ───────────────────────────────────────────────────────────
+def _cmd_index(args) -> dict:
+    import time as _time
+
+    from .index import store, sync
+
+    cfg = config.load_machine()
+    force = "local" if args.local else ("remote" if args.remote else None)
+    mode, root = resolve_mode(cfg, force)
+    if mode == "remote":
+        # 远端模式在 serve / remote 客户端落地后接入（fob-cli 契约：与本地同构）
+        raise FobError(
+            "remote_unavailable",
+            "远端模式的 index 需要服务器端 API",
+            "在服务器上直接执行 fob index",
+        )
+    db = root / "index" / "fob.sqlite"
+    conn = store.create_db(db)
+    try:
+        embedder = sync.ensure_embedder(root, conn)
+        t0 = _time.perf_counter()
+        stats = sync.sync_disk(root, conn, embedder=embedder, rebuild=args.rebuild)
+        stats["took_ms"] = int((_time.perf_counter() - t0) * 1000)
+        return {"ok": True, "stats": stats}
+    finally:
+        conn.close()
+
+
+def _setup_index(sub) -> None:
+    p = sub.add_parser("index", help="增量 / 全量（--rebuild）索引；--watch 常驻轮询")
+    p.add_argument("--rebuild", action="store_true", help="删除并重建全部表与索引")
+    p.add_argument("--watch", action="store_true", help="常驻轮询模式（服务端）")
+    p.set_defaults(handler=_cmd_index)
+
+
 # ── 组装 ────────────────────────────────────────────────────────────
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -341,6 +376,7 @@ def main(argv: list[str] | None = None) -> int:
 COMMANDS["status"] = {"setup": _setup_status, "handler": _cmd_status, "help": "报告盘 / 待增量 / 远端 / embeddings / 服务端口"}
 COMMANDS["init"] = {"setup": _setup_init, "handler": _cmd_init, "help": "初始化盘或服务器"}
 COMMANDS["config"] = {"setup": _setup_config, "handler": _cmd_config, "help": "配置读写"}
+COMMANDS["index"] = {"setup": _setup_index, "handler": _cmd_index, "help": "增量 / 全量索引"}
 
 
 if __name__ == "__main__":
