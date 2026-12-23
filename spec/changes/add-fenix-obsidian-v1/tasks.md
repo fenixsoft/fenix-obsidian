@@ -273,10 +273,10 @@
 
 ## 4. 索引
 
-- [ ] 4.1 新建 `fob/index/store.py`（SQLite：`docs`、`passages`、`links`、`meta`、`fts_lex`、`fts_tri`、`vecs`；相对路径；`--rebuild`）；`tests/test_store_sync.py` 的建库与可移植部分
-- [ ] 4.2 新建 `fob/index/tokenize.py`（jieba `cut_for_search`，ASCII 小写，空格连接；索引与查询同源）与 `fob/index/sync.py`（mtime+size → sha256 增量、删除清理、跳过清单、`pending_changes` 统计）；`tests/test_tokenize.py`（两字中文词、IP、大小写）
-- [ ] 4.3 新建 `fob/index/embeddings.py`（惰性加载 bge-small-zh-v1.5；`FENIX_OBSIDIAN_EMBED_MODEL=none` 或加载失败 → `meta.embeddings=disabled`；可注入 `FakeEmbedder`）；`tests/test_embeddings.py`（假嵌入器向量行数 == 段落；模型缺失降级且未 import torch）
-- [ ] 4.4 新建 `fob/index/watcher.py`（轮询 + 去抖，`watch_interval_s` 默认 10）；`tests/test_store_sync.py` 覆盖单文件修改仅重索引该文件、删除清理、`.obsidian` 跳过、两表 `fts` 内容正确、`--rebuild` 计数一致
+- [x] 4.1 新建 `fob/index/store.py`（SQLite：`docs`、`passages`、`links`、`meta`、`fts_lex`、`fts_tri`、`vecs`；相对路径；`--rebuild`）；`tests/test_store_sync.py` 的建库与可移植部分
+- [x] 4.2 新建 `fob/index/tokenize.py`（jieba `cut_for_search`，ASCII 小写，空格连接；索引与查询同源）与 `fob/index/sync.py`（mtime+size → sha256 增量、删除清理、跳过清单、`pending_changes` 统计）；`tests/test_tokenize.py`（两字中文词、IP、大小写）
+- [x] 4.3 新建 `fob/index/embeddings.py`（惰性加载 bge-small-zh-v1.5；`FENIX_OBSIDIAN_EMBED_MODEL=none` 或加载失败 → `meta.embeddings=disabled`；可注入 `FakeEmbedder`）；`tests/test_embeddings.py`（假嵌入器向量行数 == 段落；模型缺失降级且未 import torch）
+- [x] 4.4 新建 `fob/index/watcher.py`（轮询 + 去抖，`watch_interval_s` 默认 10）；`tests/test_store_sync.py` 覆盖单文件修改仅重索引该文件、删除清理、`.obsidian` 跳过、两表 `fts` 内容正确、`--rebuild` 计数一致
 
 ## 5. 检索
 
