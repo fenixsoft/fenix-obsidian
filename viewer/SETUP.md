@@ -7,7 +7,7 @@
 | 上游仓库 | <https://github.com/MusiCode1/markport> |
 | 固定 commit | `e321e7c6b7d693a4c56ae9cf2054cf8e61188988`（2026-09-26） |
 | Obsidian bundle | `1.12.7`（移动端 bundle，由脚本从官方下载） |
-| 落位 | `vendor/markport/`、Obsidian bundle、`src/runtime-server/server/node_modules/` |
+| 落位 | `vendor/markport/`、Obsidian bundle（`vendor/markport/vendor/obsidian-mobile/`，经 `vendor/obsidian-mobile` 符号链接暴露到仓库根）、`src/runtime-server/server/node_modules/` |
 | 入库 | 均不入库：`/vendor/` 已被 .gitignore 排除，仓库内不存在任何 markport 代码或 bundle |
 
 安装：`bash viewer/setup.sh`（幂等，重复执行只补缺失部分）。
