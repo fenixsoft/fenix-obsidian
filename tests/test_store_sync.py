@@ -251,11 +251,13 @@ def test_ensure_ready_threshold(tmp_path: Path) -> None:
         p.write_text(f"# 笔记 {i}\n\n内容 {i}\n", encoding="utf-8")
     conn = store.connect(root / "index" / "fob.sqlite")
     try:
-        assert sync.ensure_ready(root, conn) is False
+        ok, n = sync.ensure_ready(root, conn)
+        assert ok is False and n == 300
         # 删掉到阈值以内 → 就地同步成功
         for i in range(260):
             (vault / "00-Inbox" / f"note-{i}.md").unlink()
-        assert sync.ensure_ready(root, conn) is True
+        ok2, n2 = sync.ensure_ready(root, conn)
+        assert ok2 is True and n2 == 40
     finally:
         conn.close()
 

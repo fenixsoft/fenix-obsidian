@@ -229,7 +229,7 @@ def ensure_embedder(root: Path, conn: sqlite3.Connection | None = None):
     from . import embeddings
 
     dcfg = config.load_disk(root)
-    emb, meta_val = embeddings.probe_embedder(root, dcfg)
+    emb, meta_val = embeddings.cached_probe(root, dcfg)
     if conn is not None:
         from . import store
 
@@ -238,8 +238,9 @@ def ensure_embedder(root: Path, conn: sqlite3.Connection | None = None):
     return emb
 
 
-def ensure_ready(root: Path, conn: sqlite3.Connection, threshold: int = 200) -> bool:
-    """本地 search 前的有界增量同步判定：≤ threshold 个变化就地同步，否则返回 False。"""
+def ensure_ready(root: Path, conn: sqlite3.Connection, threshold: int = 200) -> tuple[bool, int]:
+    """本地 search 前的有界增量同步：≤ threshold 个变化就地同步并返回 (True, n)，
+    超过阈值返回 (False, n) 由调用方报 needs_index。"""
     from .. import config, paths
 
     dcfg = config.load_disk(root)
@@ -248,10 +249,10 @@ def ensure_ready(root: Path, conn: sqlite3.Connection, threshold: int = 200) -> 
     changed, deleted = scan_changes(vault_dir, conn)
     n = len(changed) + len(deleted)
     if n == 0:
-        return True
+        return True, 0
     if n > threshold:
-        return False
+        return False, n
     embedder = ensure_embedder(root, conn)
     sync_disk(root, conn, embedder=embedder)
-    return True
+    return True, n
 

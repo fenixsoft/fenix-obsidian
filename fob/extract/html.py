@@ -51,7 +51,7 @@ class HtmlExtractor:
                 heading_stack = [h for h in heading_stack if h[0] < level]
                 heading_stack.append((level, title))
                 chain = [t for _, t in heading_stack]
-                buf.append(title)  # 标题文本并入段落，便于命中
+                # 标题文本由 heading_path / heading_tokens 覆盖，不重复入正文
                 continue
             # 只取块级文本容器，避免重复取父容器全文
             if name in ("p", "li", "blockquote", "pre", "td", "th", "dt", "dd", "figcaption"):

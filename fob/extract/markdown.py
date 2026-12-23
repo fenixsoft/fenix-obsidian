@@ -87,7 +87,8 @@ class MarkdownExtractor:
                 heading_stack = [h for h in heading_stack if h[0] < level]
                 heading_stack.append((level, title))
                 current = [t for _, t in heading_stack]
-                buf.append(line.strip())  # 标题行并入段落文本，便于检索标题词
+                # 标题行不入正文文本：标题词由 heading_path / fts_lex.heading_tokens 覆盖，
+                # 也避免正文 #标签 统计把标题误报为标签
                 continue
             buf.append(line)
         flush()

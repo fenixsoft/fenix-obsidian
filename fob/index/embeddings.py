@@ -106,6 +106,17 @@ def probe_embedder(root: Path | None = None, disk_cfg: dict | None = None) -> tu
         return None, "disabled"
 
 
+_PROBE_CACHE: dict[tuple, tuple[object | None, str]] = {}
+
+
+def cached_probe(root: Path | None = None, disk_cfg: dict | None = None) -> tuple[object | None, str]:
+    """进程级缓存的真实可用性探测（CLI 单次命令与常驻服务都避免重复加载模型）。"""
+    key = (str(root) if root is not None else "", embed_model_name())
+    if key not in _PROBE_CACHE:
+        _PROBE_CACHE[key] = probe_embedder(root, disk_cfg)
+    return _PROBE_CACHE[key]
+
+
 def blobs_from_matrix(matrix) -> list[bytes]:
     import numpy as np
 

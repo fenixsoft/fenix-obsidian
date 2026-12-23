@@ -55,7 +55,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_lex USING fts5(
     title_tokens, heading_tokens, body_tokens, pid UNINDEXED
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS fts_tri USING fts5(
-    title, body, pid UNINDEXED
+    title, body, pid UNINDEXED, tokenize='trigram'
 );
 
 CREATE TABLE IF NOT EXISTS vecs(
@@ -158,7 +158,7 @@ def upsert_doc(
             size,
             sha256,
             status,
-            json.dumps(props, ensure_ascii=False),
+            json.dumps(props, ensure_ascii=False, default=str),
             0,
             indexed_at,
             error,
