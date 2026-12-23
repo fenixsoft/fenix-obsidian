@@ -601,6 +601,105 @@ def _setup_add(sub) -> None:
     p.set_defaults(handler=_cmd_add)
 
 
+# ── token / session / audit（服务器本机命令，不经 API 暴露）──────────
+def _auth_conn():
+    from . import auth
+
+    return auth.connect()
+
+
+def _cmd_token(args) -> dict:
+    from . import audit, auth
+
+    conn = _auth_conn()
+    try:
+        if args.op == "create":
+            if not args.name:
+                raise FobError("bad_request", "token create 需要 --name <设备名>")
+            try:
+                token = auth.create_token(conn, args.name, args.scopes or "search,read", args.ttl)
+            except ValueError as e:
+                raise FobError("conflict", str(e))
+            state_db = auth.default_state_db()
+            remote = config.load_machine().get("remote") or {}
+            url = args.url or remote.get("url") or "https://home.icyfenix.cn:27123"
+            pin = remote.get("pin") or ""
+            line = auth.token_config_line(url, token, pin or None)
+            audit.append(state_db, op="token:create", principal=args.name, arg=args.name)
+            return {
+                "ok": True,
+                "token": token,
+                "name": args.name,
+                "scopes": (args.scopes or "search,read").split(","),
+                "config_line": line,
+                "note": "token 只显示这一次；请立即保存",
+            }
+        if args.op == "list":
+            return {"tokens": auth.list_tokens(conn)}
+        if args.op == "revoke":
+            if not args.name:
+                raise FobError("bad_request", "token revoke 需要 <名称>")
+            ok = auth.revoke_token(conn, args.name)
+            return {"ok": ok, "name": args.name}
+    finally:
+        conn.close()
+    raise FobError("bad_request", f"未知 token 操作：{args.op}")
+
+
+def _setup_token(sub) -> None:
+    p = sub.add_parser("token", help="设备 token 管理（服务器本机）")
+    sp = p.add_subparsers(dest="op", required=True)
+    pc = sp.add_parser("create", help="创建 token（只显示一次）")
+    pc.add_argument("--name", required=False, help="设备名，如 公司电脑")
+    pc.add_argument("--scopes", default="search,read", help="逗号分隔：search,read,write,index")
+    pc.add_argument("--ttl", default="90d", help="90d / never / 30d")
+    pc.add_argument("--url", help="可覆盖粘贴行中的远端 URL")
+    pc.set_defaults(handler=_cmd_token)
+    sp.add_parser("list", help="列出 token（不含完整 token）").set_defaults(handler=_cmd_token)
+    pr = sp.add_parser("revoke", help="撤销 token（即时生效）")
+    pr.add_argument("name")
+    pr.set_defaults(handler=_cmd_token)
+
+
+def _cmd_session(args) -> dict:
+    from . import auth
+
+    conn = _auth_conn()
+    try:
+        if args.op == "list":
+            return {"sessions": auth.list_sessions(conn)}
+        if args.op == "revoke":
+            n = auth.revoke_session(conn, args.target)
+            return {"ok": n > 0, "revoked": n, "target": args.target}
+    finally:
+        conn.close()
+    raise FobError("bad_request", f"未知 session 操作：{args.op}")
+
+
+def _setup_session(sub) -> None:
+    p = sub.add_parser("session", help="浏览器会话管理（服务器本机）")
+    sp = p.add_subparsers(dest="op", required=True)
+    sp.add_parser("list", help="列出会话（sid 仅前缀）").set_defaults(handler=_cmd_session)
+    pr = sp.add_parser("revoke", help="撤销会话：<sid前缀> 或 all")
+    pr.add_argument("target")
+    pr.set_defaults(handler=_cmd_session)
+
+
+def _cmd_audit(args) -> dict:
+    from . import audit as audit_mod, auth
+
+    state_db = auth.default_state_db()
+    records = audit_mod.read(state_db, tail=args.tail, op=args.op)
+    return {"records": records, "path": str(audit_mod.audit_dir(state_db))}
+
+
+def _setup_audit(sub) -> None:
+    p = sub.add_parser("audit", help="读取审计日志（JSONL）")
+    p.add_argument("--tail", type=int, default=50)
+    p.add_argument("--op", help="按 op 过滤")
+    p.set_defaults(handler=_cmd_audit)
+
+
 # ── 组装 ────────────────────────────────────────────────────────────
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -652,6 +751,9 @@ COMMANDS["links"] = {"setup": _setup_links, "handler": _cmd_links, "help": "wiki
 COMMANDS["backlinks"] = {"setup": _setup_backlinks, "handler": _cmd_backlinks, "help": "wikilink 反链"}
 COMMANDS["open"] = {"setup": _setup_open, "handler": _cmd_open, "help": "查看器深链"}
 COMMANDS["add"] = {"setup": _setup_add, "handler": _cmd_add, "help": "拷入 vault 或写笔记"}
+COMMANDS["token"] = {"setup": _setup_token, "handler": _cmd_token, "help": "设备 token 管理"}
+COMMANDS["session"] = {"setup": _setup_session, "handler": _cmd_session, "help": "浏览器会话管理"}
+COMMANDS["audit"] = {"setup": _setup_audit, "handler": _cmd_audit, "help": "审计日志读取"}
 
 
 if __name__ == "__main__":
