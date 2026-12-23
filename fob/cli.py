@@ -1,0 +1,347 @@
+"""fob CLI：命令面、模式选择（auto/local/remote）、默认 JSON 输出。
+
+约定：
+- 默认 stdout 输出 JSON；--text 输出人类可读形态。
+- 错误统一 {"error": {"code","message","hint"}}，输出到 stdout；退出码 0/1/2。
+- 数据类命令均有本地与远端两种模式，JSON 同构（远端多一个顶层 _mode 字段）。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import socket
+import sys
+from pathlib import Path
+
+from . import __version__, config, init as init_mod, paths, tls
+from .errors import FobError, EXIT_UNAVAILABLE, not_configured
+
+# 命令注册表：name -> dict(setup=fn(sub), handler=fn(args)->dict)
+COMMANDS: dict[str, dict] = {}
+
+
+# ── 输出 ────────────────────────────────────────────────────────────
+def emit_json(payload: dict) -> None:
+    print(json.dumps(payload, ensure_ascii=False))
+
+
+def emit_text(payload: dict) -> None:
+    """人类可读形态：hits 走表格，其余走 key: value 行。"""
+    if isinstance(payload, dict) and "hits" in payload:
+        for h in payload.get("hits", []):
+            loc = h.get("locator") or {}
+            print(f"[{h.get('rank')}] {h.get('relpath')} {json.dumps(loc, ensure_ascii=False)}")
+            print(f"    {h.get('snippet', '')}")
+        return
+    for key, value in payload.items():
+        if isinstance(value, dict):
+            print(f"{key}:")
+            for k2, v2 in value.items():
+                print(f"  {k2}: {v2}")
+        else:
+            print(f"{key}: {value}")
+
+
+# ── 模式选择 ────────────────────────────────────────────────────────
+def resolve_mode(cfg: dict, force: str | None) -> tuple[str, Path | None]:
+    """返回 (mode, local_root)；远端模式 root 为 None。不可用即抛 FobError。"""
+    mode = force or cfg.get("mode") or "auto"
+    if mode not in ("auto", "local", "remote"):
+        mode = "auto"
+    remote = cfg.get("remote") or {}
+    remote_ready = bool(remote.get("url")) and bool(remote.get("token"))
+    if mode == "auto":
+        root = paths.find_local_root(cfg)
+        if root is not None:
+            return "local", root
+        if remote_ready:
+            return "remote", None
+        raise not_configured()
+    if mode == "local":
+        root = paths.find_local_root(cfg)
+        if root is None:
+            vp = (cfg.get("vault") or {}).get("path") or "未配置"
+            raise FobError(
+                "disk_offline",
+                "资料盘未找到",
+                f"未在配置路径（{vp}）与常见挂载点发现 .fob-disk 标记；插入 USB 盘后重试",
+            )
+        return "local", root
+    # remote
+    if not remote_ready:
+        raise not_configured(
+            "强制远端模式但 remote.url / remote.token 未配置",
+            hint="执行 fob config set remote --url <URL> --token <TOKEN> [--pin sha256:…]",
+        )
+    return "remote", None
+
+
+# ── status ──────────────────────────────────────────────────────────
+def _port_open(host: str, port: int, timeout: float = 0.5) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _services_status() -> dict | None:
+    scfg = config.load_server()
+    if not scfg:
+        return None
+    out = {}
+    for name, key in (("api", "api"), ("gateway", "gateway"), ("viewer", "viewer")):
+        host = (scfg.get(key) or {}).get("host", "127.0.0.1")
+        port = (scfg.get(key) or {}).get("port")
+        out[name] = bool(port) and _port_open(host, int(port))
+    return out
+
+
+def _embeddings_status(root: Path | None) -> str:
+    import os
+
+    if os.environ.get("FENIX_OBSIDIAN_EMBED_MODEL", "").lower() == "none":
+        return "disabled"
+    if root is not None:
+        db = root / "index" / "fob.sqlite"
+        if db.is_file():
+            from .index import store
+
+            conn = store.connect(db)
+            try:
+                val = store.get_meta(conn, "embeddings")
+                if val:
+                    return "enabled" if val != "disabled" else "disabled"
+            finally:
+                conn.close()
+        dcfg = config.load_disk(root)
+        enabled = (dcfg.get("index") or {}).get("embeddings", {}).get("enabled", True)
+        return "enabled" if enabled else "disabled"
+    return "enabled"
+
+
+def _status_local(cfg: dict) -> dict:
+    root = paths.find_local_root(cfg)
+    st: dict = {
+        "ok": False,
+        "mode": "local",
+        "disk": "missing",
+        "root": None,
+        "vault": None,
+        "pending_changes": None,
+        "remote": None,
+        "embeddings": None,
+        "services": _services_status(),
+        "hint": None,
+    }
+    if root is not None:
+        from .index import store, sync
+
+        db = root / "index" / "fob.sqlite"
+        marker = paths.read_marker(root)
+        vault_name = marker.get("vault") or config.load_disk(root).get("vault")
+        st.update(
+            ok=True,
+            disk="ok",
+            root=str(root),
+            vault=vault_name,
+            embeddings=_embeddings_status(root),
+        )
+        if db.is_file():
+            conn = store.connect(db)
+            try:
+                vault_dir = root / "vaults" / (vault_name or "")
+                st["pending_changes"] = sync.count_pending(vault_dir, conn)
+            finally:
+                conn.close()
+        else:
+            st["hint"] = "索引尚未建立；执行 fob index 建库"
+    else:
+        vp = (cfg.get("vault") or {}).get("path")
+        st["hint"] = (
+            f"未发现资料盘。插入 USB 盘，或 fob config set vault-path <挂载点>（当前 vault.path: {vp or '未配置'}）"
+        )
+    # 自动模式下盘缺失但远端可用时，注明远端可回退
+    remote = cfg.get("remote") or {}
+    if remote.get("url") and remote.get("token"):
+        st["remote"] = "configured"
+    return st
+
+
+def _status_remote(cfg: dict) -> dict:
+    remote = cfg.get("remote") or {}
+    url = remote.get("url", "")
+    token = remote.get("token", "")
+    pin = remote.get("pin", "") or ""
+    st: dict = {
+        "ok": False,
+        "mode": "remote",
+        "disk": None,
+        "root": None,
+        "vault": None,
+        "pending_changes": None,
+        "remote": "unreachable",
+        "embeddings": None,
+        "services": _services_status(),
+        "hint": None,
+    }
+    try:
+        code, body = tls.pinned_request(url, "GET", "/api/status", token=token, pin=pin)
+        if code == 200:
+            data = json.loads(body.decode("utf-8"))
+            st["remote"] = "ok"
+            st["ok"] = True
+            for k in ("disk", "root", "vault", "pending_changes", "embeddings"):
+                if k in data:
+                    st[k] = data[k]
+        elif code == 401:
+            st["remote"] = "unauthorized"
+            st["hint"] = "token 无效或已撤销；在服务器上执行 fob token create 重新签发"
+        else:
+            st["hint"] = f"远端返回 HTTP {code}"
+    except FobError as e:
+        st["remote"] = e.code  # pin_mismatch 等可直接作为状态值
+        st["hint"] = e.message + ("；" + e.hint if e.hint else "")
+    except OSError as e:
+        st["hint"] = f"远端不可达：{e}"
+    return st
+
+
+def _cmd_status(args) -> dict:
+    cfg = config.load_machine()
+    force = "local" if args.local else ("remote" if args.remote else None)
+    remote = cfg.get("remote") or {}
+    remote_ready = bool(remote.get("url")) and bool(remote.get("token"))
+    mode = force or cfg.get("mode") or "auto"
+    if mode not in ("auto", "local", "remote"):
+        mode = "auto"
+    if mode == "remote" or (mode == "auto" and not paths.find_local_root(cfg) and remote_ready):
+        if force == "remote" and not remote_ready:
+            raise not_configured(
+                "强制远端模式但 remote.url / remote.token 未配置",
+                hint="执行 fob config set remote --url <URL> --token <TOKEN> [--pin sha256:…]",
+            )
+        return _status_remote(cfg)
+    # auto 模式下既无盘也无远端：
+    # 配置了 vault.path（标记缺失）→ 照常报告 disk missing（退出码 0）；完全未配置 → not_configured
+    if mode == "auto" and not (cfg.get("vault") or {}).get("path") and not remote_ready:
+        raise not_configured()
+    return _status_local(cfg)
+
+
+def _setup_status(sub) -> None:
+    p = sub.add_parser("status", help="报告盘 / 待增量 / 远端可达性 / embeddings / 服务端口")
+    p.set_defaults(handler=_cmd_status)
+
+
+# ── init ────────────────────────────────────────────────────────────
+def _cmd_init(args) -> dict:
+    if args.server:
+        return init_mod.init_server()
+    if not args.disk or not args.name:
+        raise FobError("bad_request", "init 需要 --disk <挂载点> --name <vault>（或 --server）", "示例：fob init --disk /mnt/usb-1tb --name fenix")
+    mount = Path(args.disk).expanduser()
+    if not mount.is_dir():
+        raise FobError("bad_request", f"挂载点不存在：{mount}", "确认盘已插入并挂载")
+    return init_mod.init_disk(mount, args.name)
+
+
+def _setup_init(sub) -> None:
+    p = sub.add_parser("init", help="初始化盘级布局（--disk）或服务器证书与配置（--server）")
+    p.add_argument("--disk", help="USB 挂载点，如 /mnt/usb-1tb")
+    p.add_argument("--name", help="vault 名称")
+    p.add_argument("--server", action="store_true", help="初始化服务器：自签证书 + internal_secret + server.yaml")
+    p.set_defaults(handler=_cmd_init)
+
+
+# ── config ──────────────────────────────────────────────────────────
+def _cmd_config(args) -> dict:
+    if args.op == "show":
+        return config.machine_for_display(config.load_machine())
+    if args.op == "path":
+        return {"machine": str(config.machine_path()), "server": str(config.server_path())}
+    if args.op == "set":
+        value = getattr(args, "value", None) or getattr(args, "value_pos", None)
+        if args.what == "remote":
+            if not (args.url and args.token):
+                raise FobError("bad_request", "config set remote 需要 --url 与 --token", "示例：fob config set remote --url https://home.icyfenix.cn:27123 --token fob_… --pin sha256:…")
+            p = config.set_remote(args.url, args.token, args.pin)
+            return {"ok": True, "path": str(p), "set": ["remote.url", "remote.token"] + (["remote.pin"] if args.pin else [])}
+        if args.what == "mode":
+            if value not in ("auto", "local", "remote"):
+                raise FobError("bad_request", "mode 只能是 auto | local | remote")
+            cfg = config.load_machine()
+            cfg["mode"] = value
+            config.save_machine(cfg)
+            return {"ok": True, "mode": value}
+        if args.what == "vault-path":
+            if not value:
+                raise FobError("bad_request", "config set vault-path 需要 <挂载点或盘根目录>", "示例：fob config set vault-path /mnt/usb-1tb")
+            cfg = config.load_machine()
+            cfg.setdefault("vault", {})["path"] = value
+            config.save_machine(cfg)
+            return {"ok": True, "vault.path": value}
+    raise FobError("bad_request", f"未知的 config 操作：{args.op} {getattr(args, 'what', '')}", "支持：config show | config path | config set remote|mode|vault-path")
+
+
+def _setup_config(sub) -> None:
+    p = sub.add_parser("config", help="机器级配置：show / path / set")
+    sp = p.add_subparsers(dest="op", required=True)
+    sp.add_parser("show", help="显示配置（token 掩码）").set_defaults(handler=_cmd_config)
+    sp.add_parser("path", help="显示配置文件路径").set_defaults(handler=_cmd_config)
+    ps = sp.add_parser("set", help="写入配置")
+    ps.add_argument("what", choices=["remote", "mode", "vault-path"])
+    ps.add_argument("value_pos", nargs="?", help="mode / vault-path 的位置参数写法")
+    ps.add_argument("--url")
+    ps.add_argument("--token")
+    ps.add_argument("--pin")
+    ps.add_argument("--value")
+    ps.set_defaults(handler=_cmd_config)
+
+
+# ── 组装 ────────────────────────────────────────────────────────────
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="fob",
+        description="fenix-obsidian 查询层：本地直查 USB 资料盘，或经 HTTPS 远程查询。默认输出 JSON。",
+    )
+    parser.add_argument("--version", action="version", version=f"fob {__version__}")
+    parser.add_argument("--text", action="store_true", help="输出人类可读形态而非 JSON")
+    parser.add_argument("--local", action="store_true", help="强制本地模式")
+    parser.add_argument("--remote", action="store_true", help="强制远端模式")
+    sub = parser.add_subparsers(dest="command")
+    for name, entry in COMMANDS.items():
+        entry["setup"](sub)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    handler = getattr(args, "handler", None)
+    if handler is None:
+        err = FobError("no_command", "缺少子命令", "运行 fob --help 查看命令面", exit_code=EXIT_UNAVAILABLE)
+        emit_json(err.payload())
+        return err.exit_code
+    try:
+        payload = handler(args)
+        if getattr(args, "text", False):
+            emit_text(payload)
+        else:
+            emit_json(payload)
+        return 0
+    except FobError as e:
+        emit_json(e.payload())
+        return e.exit_code
+    except KeyboardInterrupt:
+        return 130
+
+
+COMMANDS["status"] = {"setup": _setup_status, "handler": _cmd_status, "help": "报告盘 / 待增量 / 远端 / embeddings / 服务端口"}
+COMMANDS["init"] = {"setup": _setup_init, "handler": _cmd_init, "help": "初始化盘或服务器"}
+COMMANDS["config"] = {"setup": _setup_config, "handler": _cmd_config, "help": "配置读写"}
+
+
+if __name__ == "__main__":
+    sys.exit(main())
