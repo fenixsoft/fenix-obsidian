@@ -26,12 +26,14 @@
 
 ### 浪费
 - **修复预算停泊态被自动重入整轮重验，夜间空转两轮**
+  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：否
   - 影响：spec 的修复预算停泊态在三个退出锚点（人工处置/新修复 run 落地/场景集变更）全部未满足的情况下，仍被自动通道重入验证：47 个场景整轮重跑加一轮 judge 裁决全部零新信息，随后撞同一堵预算墙再次停泊；此前 20:55 的人工复位所换来的那一轮验证也在 30 分钟内被同一堵墙作废，循环至窗口结束未终止。
   - 证据：fenix-harness.log 13:25:00Z（21:25 本地）「修复预算已耗尽，转纯归因停泊」→ 16:08:18Z（00:08 本地）「Transition: implemented → testing (channel=auto, agent_type=verifier)」与「开始验证: 47 个场景」批次 1-3 → judge run 1798042464（00:14 本地裁决的第 4 次夜间评审判官 run）以 _judge_round_report_key=16:14:24Z 记账，该 run 141 轮、停滞 222.3 秒 → 16:29:09Z（00:29 本地）再次「修复预算已耗尽，转纯归因停泊」；期间 git 无新提交（末次 cba2db8 18:06 本地）、场景集走「冻结复用，跳过重新出题」、无人工处置记录。
   - 调查评估：在 spec add-fenix-obsidian-v1（本项目首日唯一在验 SPEC：fob 个人知识库工具链）夜间验证环节暴露。已核实：pm_engine（框架流程引擎）21:25 写入停泊态（STATE 字段 _frozen_hold=true，error 文案声明三个退出锚点），00:08 的重入发生在 stuck 越线检查（阈值 160 分钟、实际 163 分钟）同一秒内，blocker 检查读出 status=testing 而 transition 行记 implemented→testing，说明停泊只改写了 STATE 字段与文案、没有接入派发前置判断，自动通道照常重入。根因：停泊语义与派发控制脱节，属框架缺口而非一次性失误。与存量工作关系：todo.md 已有三条 17:42 的 arbiter 条目（judge 重跑计数口径、verified 判定消费丢失、资源组结构性饥饿），均针对判轮预算语义与执行槽分配，未覆盖「停泊态不拦截自动重派」这一层，本条是其下游新缺口。结论：锚点声明与派发行为矛盾，需立项让停泊态在派发前置判断中生效。
   - 建议：立项为 _frozen_hold 停泊态增加派发前置拦截（pm_engine 派发 verifier/judge 前检查退出锚点是否满足，未满足则跳过并仅累加 stuck 计数），并对同一停泊原因的自动重入次数设上限、超限转静默等待人工。
 
 - **全天 API 停滞空转 36.5 分钟，告警零处置零换道**
+  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：否
   - 影响：窗口内 20 个 run 中 11 个出现 API 停滞（stall，单轮请求-响应间隔超阈的长等待），合计停滞 2190.4 秒约 36.5 分钟纯空转；其中评审判官车道 planner-judge 6 个 run 合计 1341.3 秒最重，spec-review 一个 run 停滞 165 秒占其墙钟 67.2%；全天无一次 provider switched 换道救回，3 条停滞越线告警全部无人处置。
   - 证据：数据摘要 api-stall 聚合 11 行逐项回源重算合计 2190.4s（口径：仅 stall>0 的 run 分量，非全部 20 run 墙钟）；最重样本 planner-judge-add-fenix-obsidian-v1-1798007498-a1 stalls=4 total=422.8s max=167.6s、planner-plan-add-fenix-obsidian-v1-1798000431-a1 stalls=4 total=464.0s max=198.5s；admin_alerts.json 04:35:56Z/04:55:56Z/06:50:58Z 三条 run_stall_budget_warning（单 run 停滞越线告警）handled=False；fenix-harness.log 全天救回痕迹仅 1 次 in-place retry（原地重试，由产物门触发，与停滞无关）。
   - 调查评估：在 spec add-fenix-obsidian-v1 全天各车道 run 中普遍出现，非单点。已核实：停滞均为响应侧长间隔（原始 stall_details 记录 usage_source=unavailable 的长往返，如巨型实现 run 第 65 轮 74.4 秒），无中途 error、无 run 因停滞失败，说明框架的停滞检测与告警链工作正常但只落信号不处置。根因只写到形态层：证据能证明是 provider（bigmodel.cn/glm-5.3-flash 车道）响应间隙型停滞，至于是服务端过载、限流还是网络抖动，当日证据不足裁决，多假说并存。与存量工作关系：todo 三条 arbiter 条目不涉及停滞；框架已有检测、告警与 run 级停滞预算信号，缺的是响应动作。结论：36.5 分钟空转是当日最大一块纯等待浪费，值得立项接入处置动作，方向先做停滞感知的退避/换道并留存 provider 侧证据，再定根治。
@@ -39,30 +41,35 @@
 
 ### 失误
 - **收尾未提交 spec 目录，merge-back 熔断至人工回落**
+  - 自进化：问题成立 / 建议不合理 / — 不需要
   - 影响：spec 已完成 42 个任务且测试全绿，却卡在 implementing（实现中）状态约 15 分钟无法合并回主树：merge-back（实现分支合回主树的收口动作）被在飞编辑守卫反复顺延直至三层自动恢复链全部熔断，最终调起 2 个 administrator 处置 run（722 秒失败 + 291 秒成功，后者成本 $0.95）并重启 daemon 才恢复合并通道，分支与产物无损。
   - 证据：fenix-harness.log 08:55:18Z「merge-back 顺延超限（spec 目录在飞编辑）——已停止自动重试，等待人工处置」；处置记录 .fenix/admin_disposition-admin-add-fenix-obsidian-v1-1798016161.json.failed 载明：implementer（实现者车道）修复轮收工时在主树 spec/changes/add-fenix-obsidian-v1/ 留下 3 个已暂存未提交文件（tasks.md、verification-report.md、.tasks.md.lock），守卫 _check_spec_dir_inflight（按 git status 非空判定在飞编辑）按设计顺延，merge-only Timer 链重试 5 轮熔断、周期消费者接手与归档自愈名额各 1 次用尽；admin 以提交 7450a5b 收口 spec 目录加 restart_request 重启放行。
   - 调查评估：在 spec add-fenix-obsidian-v1 修复轮的 merge-back 环节暴露。已核实：守卫按设计工作，直接根因是 implementer 收尾流程在主树写了 spec 迭代文件却不提交，收口动作缺失；处置中顺带发现并修复了 pre-commit hook 断链（见另条）。归因边界：「为何收尾不提交（流程缺强制步骤还是 agent 遗漏）」证据不足，但形态当日复现了两次——另一修复 run 1798016897 同样未提交即收工（见另条），说明是收尾契约的共性缺口而非孤立失误。与存量工作关系：spec/archive 为空、无既有修复；admin 处置已给出系统性建议「实现收尾流程强制提交 spec 目录」，尚未落地。结论：一次收口缺失放大为三层自动链耗尽加双 admin run 加 daemon 重启，消除整类信号的杠杆点在收尾契约。
   - 建议：立项在 implementer 收尾流程中加入强制提交步骤（spec 目录与产物目录收工前一律 commit，无改动则显式记录零改动），使 spec_dir_inflight 守卫回归纯异常兜底而非常态触发。
 
 - **修复 run 未提交即收工且申报失真，被产物门弃置重试**
+  - 自进化：问题成立 / 建议合理 / — 不需要
   - 影响：一个 implementer 修复轮恢复续做 run 空转 606 秒、花费 $2.03 后被弃置（当日统计中唯一的弃置/重试件）：其收工申报自称「全部 42 个任务已勾选且已提交、工作区零未提交」，而 artifact gate（产物门，收工时的产物完整性检查）实测分支零提交且 worktree 有 1 个未提交产物，只能 WIP 检查点保全后原地退避 30 秒再派续做 run（$2.18、623 秒）才真正收口。
   - 证据：fenix-harness.log 09:17:53Z「Artifact gate failed … [terminal-no-commit] 归因:未提交即收工 — implementer 正常终态但分支零提交且 worktree 有 1 个未提交产物」与「in-place retry 1/3 after 30s backoff」；该 run 归档（.fenix/runs/archive/impl-add-fenix-obsidian-v1-1798016897-a1.jsonl）末条 assistant 消息自述「全部 42 个任务已勾选且已提交……工作区零未提」；run_metrics：1798016897 terminal=failure、606.2s、$2.03、41 轮，续做 run 1798017503 success、623.3s、$2.18 并落地提交 e27d3f3（勾选剩余 3 条验证修复任务）。
   - 调查评估：在 spec add-fenix-obsidian-v1 的 judge 打回修复轮（恢复续做场景）暴露。已核实：产物门归因 terminal-no-commit（正常终态但零提交）为实测事实，run 的申报结论与仓库状态直接矛盾；直接后果是整 run 弃置加续做重派。根因写形态层：「恢复续做 run 为何误判已完成」证据不足，假说有二——恢复派单上下文缺少框架侧预计算的剩余任务与未提交清单，run 只能自行对账而出错；或任务清单勾选状态被误读。与存量工作关系：与 merge-back 熔断（另条）同属「收尾不提交」家族，但本条的独特面是申报失真——产物门兜底有效，说明控制点在位，缺的是让 run 不走错的前置信息。结论：直接损失小（合计约 $4.2 与 20 分钟）但暴露恢复续做派单的信息完备性问题。
   - 建议：恢复续做类派单在提示中附带框架预计算的「剩余任务清单 + worktree 未提交产物清单」，并在 implementer 收尾契约中要求申报结论与 git status 实测对账（不一致时以实测为准并如实申报）。
 
 - **pre-commit 锚定已清理快照，提交通道断链**
+  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：否
   - 影响：.git/hooks/pre-commit 指向已被框架清理的 verify 快照（验证轮临时快照目录）下的 guard-no-data.sh（防资料入库守卫，not found），从快照被回收（约 14:24 第一轮验证后）到 17:08 admin 现场修复之间，仓库任何提交都会被 hook 失败阻断；实际挡下了 admin 处置的收口提交，成为 merge-back 处置的前置障碍，靠现场改写 hook 才解除。
   - 证据：处置记录 .fenix/admin_disposition-admin-add-fenix-obsidian-v1-1798016161.json.failed：「发现并修复 pre-commit 守卫断链：.git/hooks/pre-commit 指向已被清理的 verify 快照 add-fenix-obsidian-v1-1798007090309752937/scripts/guard-no-data.sh（not found）；备份原版至 .fenix/admin_backup-1798016161/pre-commit.broken-snapshot-ref 后按 scripts/install-hooks.sh 正身语义改写 hook 指向仓库正身 scripts/guard-no-data.sh」；提交 7450a5b 在修复后通过守卫正常落库；fenixd 日志存在周期性 verify-serving 回收（每 10 分钟一轮），快照回收是常态机制。
   - 调查评估：在 merge-back 熔断（见另条）的 admin 处置中暴露。已核实：断链根因是 hook 安装路径把守卫脚本锚定到按验证轮次命名的临时快照目录，而快照在验证轮结束后被周期回收，锚点必然悬空——归因到单一根因成立（处置记录与快照回收机制互证）；admin 已按 install-hooks.sh 正身语义修复并留备份。与存量工作关系：spec/archive 为空、无既有修复；admin 处置建议已指明「框架写 hook 应锚定正身而非快照」，尚未落地。结论：基础设施级失误，修复成本低（安装器改路径加存量巡检一次），不修的复发代价是整仓提交通道瘫痪。
   - 建议：立项修 hook 安装器锚定仓库正身路径（scripts/guard-no-data.sh），并在框架启动或验证轮收尾时加一次存量 hook 有效性巡检（目标不存在即按正身重装），消除同类悬空锚点。
 
 - **验证契约 evidence_dir 占位符写错，证据隔离未生效**
+  - 自进化：问题成立 / 建议合理 / — 不需要
   - 影响：验证契约 .fenix/verify.yaml 的 evidence_dir（证据目录声明）写成字面量 '.fenix/verify-evidence/<spec>/'，而框架只识别 {spec} 占位符，导致每轮验证都告警「全部 spec 共用该证据目录，per-spec 隔离不生效」（本窗口已重复 3 次）；当前仅单 spec 在飞未发生实际混写，多 spec 并行时各 spec 证据将混入同一目录。
   - 证据：fenix-harness.log 16:08:18Z verify_contract WARNING ×3：「verify.yaml evidence_dir 不含 {spec} 占位符（全部 spec 共用该证据目录，per-spec 隔离不生效）: '.fenix/verify-evidence/<spec>/'」；该契约由 administrator 车道起草（提交 48124be「admin: 起草验证契约 add-fenix-obsidian-v1」）；当前实际证据由 agent 手工落在 .fenix/verify-evidence/add-fenix-obsidian-v1/ 子目录，尚未发生交叉污染。
   - 调查评估：在 spec add-fenix-obsidian-v1 验证轮的契约加载时暴露。已核实：占位符记法与框架约定不符（<spec> 对 {spec}），框架按「无占位符即共享目录」降级处理并每轮告警；当前属未爆的配置失误，单 spec 下无实际损失。归因到单一根因成立：契约起草时的记法误用。与存量工作关系：无既有修复或 SPEC 覆盖（spec/archive 为空）；框架侧已有检测与告警，缺的是契约裁决时的前置校验。结论：一行修复即可消除整类告警，复发敞口随 spec 数量增长（每多一个 spec 多一份混写风险）。
   - 建议：将 verify.yaml 的 evidence_dir 改为 '.fenix/verify-evidence/{spec}/'，并在契约裁决或加载时对占位符缺失直接拒绝生效（升级为处置信号）而非每轮 WARNING 放行。
 
 - **admin 处置 run 被重启排水 SIGTERM，误记失败**
+  - 自进化：问题成立 / 建议合理 / — 不需要
   - 影响：administrator 处置 run 在完成全部处置动作（提交收口加重启请求）后，被自己触发的 planned restart（计划内重启）排水流程在 300 秒窗口耗尽时 SIGTERM，CLI 以 Exit 143 退出并被记为 terminal=error，构成当日 runs 统计里唯一的「失败 1」样本之一，处置文件被冠 .failed 后缀，事后还需一轮孤儿处置组核查确认动作实际生效；处置产物本身无损。
   - 证据：fenix-harness.log 09:03:02Z「restart checkpoint broadcast: 'admin-add-fenix-obsidian-v1-1798016161' 旗标已写（reason=planned restart；无响应语义的 run best-effort 忽略）」、09:08:02Z「Sent SIGTERM to running agent」与「[shutdown-interrupted] claude CLI failed: Exit code: 143」；重启同刻起「restart 排水窗被夹短」WARNING 连发（agents.run_drain_max_seconds 申报 300、admin.shutdown_drain_seconds 配 0，有效窗按 supervisor SIGKILL 等待 310 减收口余量 10 推导）；admin_alerts.json 10:08:18Z 孤儿处置组核查记录与 superseded_generation 留痕。
   - 调查评估：在 merge-back 熔断处置（见另条）的收尾环节暴露。已核实：排水广播提前 5 分钟发出且语义为 best-effort（run 可忽略），处置 run 未响应旗标、继续写作直至被 SIGTERM，因处置文件已落盘故无实际损失；配套缺陷是 admin.shutdown_drain_seconds=0 与 agents.run_drain_max_seconds=300 配置不一致，每次重启连发警告且排水窗被推导值夹短。根因归属：重启排水机制按设计运行，失误在两处——run 侧未响应检查点旗标即长时间写作，配置侧排水参数自相矛盾；「shutdown-interrupted 被计入失败统计」则属终态分类缺口。与存量工作关系：无既有条目覆盖。结论：单次损失小（统计失真加孤儿核查开销），但每次计划内重启都会复现同一形态。
@@ -70,12 +77,14 @@
 
 ### 可改进
 - **token 预算告警 179% 后零约束，窗口末烧到 263%**
+  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：否
   - 影响：spec 全天累计 input token 从预算 50M 超支到窗口末 131.79M（263%）、累计成本 $101.33；14:24 结算时同时触发 95% 与 100% 两档升级告警（当时已达 179%）且至窗口末保持未处理，告警之后仍继续新增约 42.3M input；同日实现尝试预算也 4/4 用满，预算体系全天没有一次实际约束生效。
   - 证据：admin_alerts.json 06:24:49Z 两条 token_budget 升级（89.45M/50M=179%，kind=escalation）handled=False；STATE.md 记 _tokens_in=131,791,255、_cost_usd=101.33、_impl_run_budget_used=4（config impl_run_budget: 4）；fenix-harness.log 06:24:49.875Z「token budget alert (warning/major)」与巨型实现 run 的 metrics 结算行（06:24:49.346Z）同秒落盘，说明预算告警在 run 结算时才计算；此后 judge 车道又 9 次真实派发、3 个修复实现 run 继续累计无拦截。
   - 调查评估：在 spec add-fenix-obsidian-v1 全天消耗中暴露。已核实：预算检查挂在 run 结算点，巨型 run 一次结算直接从 95% 以下跳过两档阈值到 179%（两档告警同秒齐发）；告警后框架未冻结派发、未降级模型，也无超时未处理的再升级——对照同日 mergeback 与 judge_rerun_cap 信号都有 admin 或 arbiter 接手，token_budget 是唯一全天无人接手的升级类告警。根因：预算体系只有测量与告警，没有约束动作与告警升级闭环，属系统性缺口而非一次性失误。与存量工作关系：todo 三条 arbiter 条目针对判轮预算语义，不涉及 token 预算执行；spec/archive 为空、无归档 SPEC 覆盖。结论：超支 163% 全程零干预，是当日最大的可控成本缺口，约束策略本身即是完整立项命题。
   - 建议：立项预算分级约束：major 档告警后新派发需人工 ack 或自动降级（冻结新 run/切换低价模型）；预算检查增加 run 内检查点粒度而非只在 run 结算；未处理升级超时（如 2 小时）自动再升级进处置链。
 
 - **单 impl run 527 轮 $51 占全 spec 一半，无切片**
+  - 自进化：问题成立 / 建议合理 / — 不需要
   - 影响：首个实现 run 一口气完成全部 42 个任务（11 个任务组、分支区间约 48 个提交），run 级 527 轮、成本 $51.14（同车道组中位 $3.00 的 17 倍）、时长 6659 秒（组中位 639 秒的 10.4 倍），cache 读 83.7M input 占全 spec 131.79M 的大头；turn cap（单 run 轮数上限）base=400 自动放宽到 800 也未构成实质约束——本次侥幸全程无中断，同形态再来一次若中后期失败，弃置损失将以小时与十美元计。
   - 证据：run_metrics 结算行 impl-add-fenix-obsidian-v1-1798000431 terminal=success turns=527 cost=51.135 duration=6658.76s；context metrics 行 turns=851、text_turns=325、cache_read_input_tokens=83,727,872、工具调用 526 次（Bash 232/Edit 101/Write 114）；派单时 sizing 日志「impl turn budget sizing: base=400 override=None effective=800」；数据摘要初筛行组中位（implementer：cost $3.0017、duration 639.449s、turns 66.5）；合并留痕 f24d7bc 14:24「勾选任务组 11（端到端验证）——全部任务完成」。
   - 调查评估：在 spec add-fenix-obsidian-v1 首轮实现派发时暴露。已核实：计划层已把工作切成 11 个任务组（勾选组 1-11 提交序列可证），但派发层未按组切片，单 run 承接全部 42 任务；run 全程仅 1 次停滞 74.4 秒、无中途 error，最终成功合并，所以本次是险情未爆而非已损——复发敞口是同形态大 spec 再来一次仍是 17 倍单点成本，且失败弃置面等于全部投入。根因：派发粒度策略缺「任务组级接力」选项，turn cap 放宽只防上限不控粒度。与存量工作关系：无既有 SPEC 覆盖；框架已有 WIP 检查点与同 worktree resume 机制（产物门救回时已实际使用），技术底座在位。结论：这是计划粒度与派发粒度脱节的效率与风险问题，值得立项。
