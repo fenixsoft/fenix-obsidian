@@ -107,7 +107,8 @@ function fakeApi() {
 }
 
 /** 假 markport：应用壳 + /api/fs 读写 + /api/vaults/* + WebSocket echo upgrade */
-function fakeViewer() {
+function fakeViewer({ vaultsList = { vaults: [] } } = {}) {
+  const state = { vaultsList }; // 测试可中途改写注册表响应
   const server = http.createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
@@ -119,7 +120,7 @@ function fakeViewer() {
       }
       if (req.url === "/api/vaults/list") {
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ vaults: [] }));
+        res.end(JSON.stringify(state.vaultsList));
         return;
       }
       if (req.url === "/api/vaults/open" && req.method === "POST") {
@@ -142,6 +143,7 @@ function fakeViewer() {
     socket.on("data", (d) => socket.write(d)); // echo
     socket.on("error", () => socket.destroy());
   });
+  server.state = state;
   return server;
 }
 
@@ -512,4 +514,49 @@ after(async () => {
   await new Promise((r) => setTimeout(r, 250));
   https.globalAgent?.destroy?.();
   setTimeout(() => process.exit(0), 50);
+});
+
+test("gateway: 登录成功后直接跳到资料库深链（viewer 注册表恰有一个 vault）", async (t) => {
+  // Obsidian 移动端首开若落在引导页，用户一点「Create new vault」就会在浏览器本地
+  // 建出一个与资料库无关的空 vault 并被记为「上次打开」——登录后直接给 /vault/<id>
+  // 可绕开引导页；注册表为空或多个 vault 时保持落 /。
+  const api = fakeApi();
+  await new Promise((r) => api.server.listen(0, "127.0.0.1", r));
+  const viewer = fakeViewer({ vaultsList: { "9ffdec0e": { path: "/x/vaults/fenix", open: true } } });
+  await new Promise((r) => viewer.listen(0, "127.0.0.1", r));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fob-gw3-"));
+  const { cert, key } = genCert(dir);
+  const cfgPath = writeConfig(dir, { cert, key, apiPort: api.server.address().port, viewerPort: viewer.address().port });
+  const gw = await createGateway(loadConfig(cfgPath));
+  await new Promise((r) => gw.front.listen(0, "127.0.0.1", r));
+  const port = gw.front.address().port;
+  t.after(async () => {
+    gw.front.closeAllConnections?.();
+    gw.front.close();
+    gw.tlsServer.closeAllConnections?.();
+    gw.tlsServer.close();
+    api.server.closeAllConnections?.();
+    api.server.close();
+    viewer.closeAllConnections?.();
+    viewer.close();
+  });
+
+  const login = () =>
+    httpsGet(port, "/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "token=tok-good",
+    });
+
+  let r = await login();
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.location, "/vault/9ffdec0e", "恰有一个 vault 时登录后直达资料库深链");
+
+  viewer.state.vaultsList = { "9ffdec0e": { path: "/x/vaults/fenix", open: true }, other: { path: "/x/vaults/other", open: true } };
+  r = await login();
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.location, "/", "多个 vault 时无从判定，保持落 /");
+  viewer.state.vaultsList = { vaults: [] };
+  r = await login();
+  assert.equal(r.headers.location, "/", "注册表为空时保持落 /");
 });

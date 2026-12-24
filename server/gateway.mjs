@@ -349,7 +349,7 @@ export async function createGateway(cfg, deps = {}) {
         const sid = result.payload.sid;
         limiter.recordSuccess(realIp);
         send(res, 302, "", {
-          Location: "/",
+          Location: await vaultEntryPath(),
           "Set-Cookie": `fob_session=${sid}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800`,
           "X-Fob-Request-Id": rid,
         });
@@ -505,6 +505,41 @@ export async function createGateway(cfg, deps = {}) {
   });
   const tlsPort = tlsServer.address().port;
   const front = createProxyProtocolFront("127.0.0.1", tlsPort, resolver);
+
+  // 登录后的落点：viewer 注册表恰有一个已打开的 vault 时直接给 /vault/<id> 深链。
+  // 否则 Obsidian 移动端首开落在引导页，用户一点「Create new vault」就会在浏览器
+  // 本地（OPFS）建出一个与资料库无关的空 vault，并被记为「上次打开」——之后访问
+  // / 永远进的是那个空壳。注册表为空 / 多个 vault / viewer 不可达时保持落 /。
+  function vaultEntryPath() {
+    return new Promise((resolve) => {
+      const req = http.request(
+        { host: cfg.viewer.host, port: cfg.viewer.port, method: "GET", path: "/api/vaults/list", timeout: 2000 },
+        (pres) => {
+          let data = "";
+          pres.on("data", (c) => (data += c));
+          pres.on("end", () => {
+            try {
+              const list = JSON.parse(data);
+              // 兼容 {id: {...}} 映射与 {vaults: [{id, ...}]} 数组两种形态
+              const items = Array.isArray(list?.vaults)
+                ? list.vaults
+                : Object.entries(list || {}).filter(([k]) => k !== "vaults").map(([id, v]) => ({ id, ...v }));
+              const open = items.filter((v) => v && v.id && v.open !== false);
+              resolve(open.length === 1 ? `/vault/${encodeURIComponent(open[0].id)}` : "/");
+            } catch {
+              resolve("/");
+            }
+          });
+        }
+      );
+      req.on("error", () => resolve("/"));
+      req.on("timeout", () => {
+        req.destroy();
+        resolve("/");
+      });
+      req.end();
+    });
+  }
 
   return { tlsServer, front, sessions, disk, limiter, resolver };
 }
