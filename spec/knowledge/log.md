@@ -5,3 +5,4 @@
 > backfill/lint），时间随真相源人类可读惯例走本地时区。unix 工具可按日期
 > 前缀 grep；历史行禁删改。
 ## [2026-12-24 09:58 UTC+8] distill | add-fenix-obsidian-v1（第 1 轮，自动提交落库）
+## [2026-12-24 09:58 UTC+8] lint | audit 体检（修 0 / 转写 0 / 待人工 1 / 过 9）
