@@ -33,6 +33,9 @@ def run_fob(
         "PYTHONPATH": str(REPO_ROOT),
         # 测试默认禁用向量模型：确定性、无网络、未装 torch 也可跑
         "FENIX_OBSIDIAN_EMBED_MODEL": "none",
+        # 测试密闭：不扫描宿主机真实挂载点（开发机上插着已初始化的资料盘时，
+        # "未配置"类用例否则会误命中真盘）；需要自动发现的用例经 extra_env 显式注入
+        "FENIX_OBSIDIAN_MOUNT_CANDIDATES": "",
     }
     if extra_env:
         env.update(extra_env)

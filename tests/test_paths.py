@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from fob import paths
@@ -48,6 +49,25 @@ def test_vault_path_missing_marker_returns_none(tmp_path: Path) -> None:
     d.mkdir()
     (d / "note.md").write_text("x", encoding="utf-8")
     assert paths.find_local_root({"vault": {"path": str(d)}}, mounts=[]) is None
+
+
+def test_vault_path_nonexistent_never_falls_back_to_other_disk(tmp_path: Path, monkeypatch) -> None:
+    """配置了 vault.path 即钉死这块盘：路径不存在（盘被拔走）时不得静默改用
+    挂载点扫描找到的另一块盘。"""
+    monkeypatch.delenv("FENIX_OBSIDIAN_MOUNT_CANDIDATES", raising=False)
+    other = tmp_path / "other-usb" / paths.SUBDIR
+    other.mkdir(parents=True)
+    (other / paths.MARKER).write_text("{}", encoding="utf-8")
+    cfg = {"vault": {"path": str(tmp_path / "unplugged-usb")}}
+    assert paths.find_local_root(cfg) is None
+
+
+def test_mount_candidates_env_override(tmp_path: Path, monkeypatch) -> None:
+    """FENIX_OBSIDIAN_MOUNT_CANDIDATES 覆盖枚举（测试密闭）；空串即不扫描任何挂载点。"""
+    monkeypatch.setenv("FENIX_OBSIDIAN_MOUNT_CANDIDATES", str(tmp_path / "a") + os.pathsep + str(tmp_path / "b"))
+    assert paths.default_mount_candidates() == [tmp_path / "a", tmp_path / "b"]
+    monkeypatch.setenv("FENIX_OBSIDIAN_MOUNT_CANDIDATES", "")
+    assert paths.default_mount_candidates() == []
 
 
 def test_default_mount_candidates_shape() -> None:

@@ -217,7 +217,8 @@ def _cmd_status(args) -> dict:
     mode = force or cfg.get("mode") or "auto"
     if mode not in ("auto", "local", "remote"):
         mode = "auto"
-    if mode == "remote" or (mode == "auto" and not paths.find_local_root(cfg) and remote_ready):
+    local_root = paths.find_local_root(cfg)
+    if mode == "remote" or (mode == "auto" and local_root is None and remote_ready):
         if force == "remote" and not remote_ready:
             raise not_configured(
                 "强制远端模式但 remote.url / remote.token 未配置",
@@ -225,8 +226,15 @@ def _cmd_status(args) -> dict:
             )
         return _status_remote(cfg)
     # auto 模式下既无盘也无远端：
-    # 配置了 vault.path（标记缺失）→ 照常报告 disk missing（退出码 0）；完全未配置 → not_configured
-    if mode == "auto" and not (cfg.get("vault") or {}).get("path") and not remote_ready:
+    # 配置了 vault.path（标记缺失）→ 照常报告 disk missing（退出码 0）；
+    # 完全未配置（无 vault.path、无远端、挂载点扫描也未发现盘）→ not_configured。
+    # 只 init --disk 未写配置的全新机器靠挂载点扫描命中盘，MUST NOT 落到 not_configured。
+    if (
+        mode == "auto"
+        and local_root is None
+        and not (cfg.get("vault") or {}).get("path")
+        and not remote_ready
+    ):
         raise not_configured()
     return _status_local(cfg)
 

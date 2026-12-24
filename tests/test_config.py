@@ -60,9 +60,11 @@ def test_machine_config_roundtrip_and_disk_defaults(iso_home: Path) -> None:
     assert json.loads(r.stdout)["mode"] == "remote"
 
 
-def test_credentials_file_permissions_0600(iso_home: Path) -> None:
+def test_credentials_file_permissions_0600(iso_home: Path, monkeypatch) -> None:
     from fob import config
 
+    # 进程内调用走 Path.home()：不隔离 HOME 会整文件覆盖开发者的真实机器配置
+    monkeypatch.setenv("HOME", str(iso_home))
     cfg = config.load_machine()
     cfg["remote"] = {"url": "https://x", "token": "fob_secret"}
     p = config.save_machine(cfg)

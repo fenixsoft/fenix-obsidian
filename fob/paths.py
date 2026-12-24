@@ -8,6 +8,7 @@ from pathlib import Path
 
 MARKER = ".fob-disk"
 SUBDIR = "fenix-obsidian"
+MOUNT_CANDIDATES_ENV = "FENIX_OBSIDIAN_MOUNT_CANDIDATES"
 
 
 def _listdir_safe(d: Path) -> list[Path]:
@@ -18,7 +19,14 @@ def _listdir_safe(d: Path) -> list[Path]:
 
 
 def default_mount_candidates() -> list[Path]:
-    """按固定层级枚举可能的挂载点：/mnt/*、/media/*/*、/run/media/*/*、/Volumes/*、Windows 盘符。"""
+    """按固定层级枚举可能的挂载点：/mnt/*、/media/*/*、/run/media/*/*、/Volumes/*、Windows 盘符。
+
+    环境变量 FENIX_OBSIDIAN_MOUNT_CANDIDATES（os.pathsep 分隔）可覆盖枚举结果，便于测试与
+    多实例隔离；设为空串即不扫描任何挂载点。未设置时按固定层级枚举。
+    """
+    env = os.environ.get(MOUNT_CANDIDATES_ENV)
+    if env is not None:
+        return [Path(p) for p in env.split(os.pathsep) if p]
     out: list[Path] = []
     for base, depth in ((Path("/mnt"), 1), (Path("/media"), 2), (Path("/run/media"), 2)):
         for level1 in _listdir_safe(base):
@@ -53,9 +61,10 @@ def find_local_root(cfg: dict, mounts: list[Path] | None = None) -> Path | None:
             return p
         if is_disk_root(p / SUBDIR):
             return p / SUBDIR
-        # 配置了路径但标记缺失：视为盘未插入，返回 None（status 会给出应插入位置）
-        if p.is_dir():
-            return None
+        # 配置了路径但未命中（标记缺失或路径不存在）：视为盘未插入，返回 None（status
+        # 会给出应插入位置）。MUST NOT 回退到挂载点扫描——配置即钉死这块盘，否则盘
+        # 拔走时会静默改用扫描到的另一块盘。
+        return None
     for m in (mounts if mounts is not None else default_mount_candidates()):
         cand = m / SUBDIR
         if is_disk_root(cand):

@@ -35,6 +35,19 @@ def test_status_local_disk_ok(iso_home: Path, tmp_path: Path) -> None:
     assert isinstance(data["pending_changes"], int)
 
 
+def test_status_auto_discovers_disk_without_any_config(iso_home: Path, tmp_path: Path) -> None:
+    """README 快速开始路径：全新机器 `fob init --disk` 后不写任何机器配置，
+    status 必须靠挂载点扫描找到盘，而不是报 not_configured。"""
+    mount = _init_disk(tmp_path)
+    # 无机器配置、无远端：只靠挂载点扫描（候选经环境变量注入，与宿主机真盘隔离）
+    r = run_fob(["status"], home=iso_home, extra_env={"FENIX_OBSIDIAN_MOUNT_CANDIDATES": str(mount)})
+    assert r.returncode == 0, r.stderr
+    data = json.loads(r.stdout)
+    assert data["mode"] == "local"
+    assert data["disk"] == "ok"
+    assert data["root"] == str(mount / "fenix-obsidian")
+
+
 def test_status_not_configured_exit_2(iso_home: Path) -> None:
     r = run_fob(["status"], home=iso_home)
     assert r.returncode == 2
