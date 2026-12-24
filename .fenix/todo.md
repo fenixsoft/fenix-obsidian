@@ -89,3 +89,5 @@
   - 证据：run_metrics 结算行 impl-add-fenix-obsidian-v1-1798000431 terminal=success turns=527 cost=51.135 duration=6658.76s；context metrics 行 turns=851、text_turns=325、cache_read_input_tokens=83,727,872、工具调用 526 次（Bash 232/Edit 101/Write 114）；派单时 sizing 日志「impl turn budget sizing: base=400 override=None effective=800」；数据摘要初筛行组中位（implementer：cost $3.0017、duration 639.449s、turns 66.5）；合并留痕 f24d7bc 14:24「勾选任务组 11（端到端验证）——全部任务完成」。
   - 调查评估：在 spec add-fenix-obsidian-v1 首轮实现派发时暴露。已核实：计划层已把工作切成 11 个任务组（勾选组 1-11 提交序列可证），但派发层未按组切片，单 run 承接全部 42 任务；run 全程仅 1 次停滞 74.4 秒、无中途 error，最终成功合并，所以本次是险情未爆而非已损——复发敞口是同形态大 spec 再来一次仍是 17 倍单点成本，且失败弃置面等于全部投入。根因：派发粒度策略缺「任务组级接力」选项，turn cap 放宽只防上限不控粒度。与存量工作关系：无既有 SPEC 覆盖；框架已有 WIP 检查点与同 worktree resume 机制（产物门救回时已实际使用），技术底座在位。结论：这是计划粒度与派发粒度脱节的效率与风险问题，值得立项。
   - 建议：立项派发粒度策略：任务组数超阈值（如 5 组）时按组接力派发（组间用既有 checkpoint/resume 机制交接），并为 impl run 增加成本与时长中途软顶（越顶先检查点保存再决定续做或交接），把单 run 失败弃置面从全量降到单组。
+### 知识真相源
+- audit 待人工发现：spec/knowledge/domains/agent-and-ops/install-and-ops.md：锚点悬空: service/timer
