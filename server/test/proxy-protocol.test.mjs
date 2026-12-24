@@ -169,3 +169,53 @@ test("front: LOCAL 命令剥头且不设 IP", async () => {
   front.closeAllConnections?.();
   front.close();
 });
+
+test("front: PROXY 头与后续字节分段到达——relay 建连期间到达的字节不丢", async (t) => {
+  // judge 实证的产品缺陷：PROXY 头单独到达即触发 handOff，若此时摘掉 data 监听，
+  // 在 relay 连上前到达的 ClientHello 无人读取，永远到不了 TLS 服务（握手挂死）。
+  // 用真实 socket 但推迟 150ms 再 connect，把这个微秒级窗口拉成可观测区间。
+  const received = { data: [], realIp: null };
+  const resolver = makeRealIpResolver();
+  const relays = [];
+  const downstream = net.createServer((sock) => {
+    sock.on("data", (d) => {
+      received.realIp = resolver.get(sock) ?? null;
+      received.data.push(d);
+    });
+  });
+  await new Promise((r) => downstream.listen(0, "127.0.0.1", r));
+  const dport = downstream.address().port;
+  const front = createProxyProtocolFront("127.0.0.1", dport, resolver, {
+    connect: (port, host) => {
+      const relay = new net.Socket();
+      relays.push(relay);
+      setTimeout(() => relay.connect(port, host), 150);
+      return relay;
+    },
+  });
+  await new Promise((r) => front.listen(0, "127.0.0.1", r));
+  const port = front.address().port;
+  const sock = net.connect(port, "127.0.0.1");
+  // 断言失败也要回收（否则监听中的 server 会挂住事件循环）
+  t.after(() => {
+    sock.destroy();
+    for (const r of relays) r.destroy();
+    downstream.closeAllConnections?.();
+    downstream.close();
+    front.closeAllConnections?.();
+    front.close();
+  });
+
+  await new Promise((r) => sock.once("connect", r));
+  sock.write(buildProxyV2("203.0.113.9")); // 头单独到达
+  await new Promise((r) => setTimeout(r, 50)); // front 已 handOff，relay 尚未连上
+  sock.write(Buffer.from("TLS-CLIENT-HELLO")); // relay 连上前到达
+  await new Promise((r) => setTimeout(r, 600)); // 远大于 relay 的 150ms 延迟
+
+  assert.equal(
+    Buffer.concat(received.data).toString(),
+    "TLS-CLIENT-HELLO",
+    "relay 连上前到达的字节必须被缓冲、连上后原样中继",
+  );
+  assert.equal(received.realIp, "203.0.113.9", "真实 IP 应随 relay 传递");
+});

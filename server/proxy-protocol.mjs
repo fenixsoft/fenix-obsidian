@@ -90,6 +90,8 @@ export function makeRealIpResolver() {
  * 故用中继模式：front 解析头 → net.connect 到 TLS 端口 → 双向 pipe；
  * 真实来源 IP 经 resolver（WeakMap）随中继 socket 传递。
  * opts.requireProxy = true 时拒绝无 PROXY 头的连接（默认 false：本机直连退回 socket 地址）。
+ * opts.connect 可注入中继建连函数（签名同 net.connect(port, host)，返回 net.Socket；
+ * 缺省 net.connect）——测试用以控制 relay 就绪时机。
  */
 export function createProxyProtocolFront(tlsHost, tlsPort, resolver, opts = {}) {
   const requireProxy = Boolean(opts.requireProxy);
@@ -106,8 +108,14 @@ export function createProxyProtocolFront(tlsHost, tlsPort, resolver, opts = {}) 
     const handOff = (realIp) => {
       if (settled) return;
       settled = true;
-      cleanup();
-      const relay = net.connect(tlsPort, tlsHost);
+      // data 监听保留到 relay 连上为止：PROXY 头与 ClientHello 分段到达时，relay
+      // 建连期间到达的字节必须继续经 onData 缓冲（settled 态只追加不解析）。
+      // 若此刻就摘掉 data 监听，后到字节会滞留在 socket 内部缓冲——pipe() 挂上
+      // 监听后也拉不起来（flowing 仍为 true，resume 不触发 flow）——TLS 服务
+      // 永远收不到 ClientHello，握手挂死。
+      sock.removeListener("close", onClose);
+      sock.removeListener("error", onError);
+      const relay = (opts.connect ?? net.connect)(tlsPort, tlsHost);
       relay.setNoDelay(true);
       resolver.set(relay, realIp);
       relay.on("connect", () => {
@@ -117,6 +125,8 @@ export function createProxyProtocolFront(tlsHost, tlsPort, resolver, opts = {}) 
         }
         sock.pipe(relay);
         relay.pipe(sock);
+        // pipe 已接管读取后再摘 data 监听（先接后摘，socket 全程不缺 data 监听）
+        sock.removeListener("data", onData);
       });
       const die = () => {
         relay.destroy();
@@ -136,8 +146,8 @@ export function createProxyProtocolFront(tlsHost, tlsPort, resolver, opts = {}) 
     };
 
     const onData = (chunk) => {
-      if (settled) return;
       buf = Buffer.concat([buf, chunk]);
+      if (settled) return;
       const looksProxy = buf.length >= 12 && buf.subarray(0, 12).equals(PROXY_V2_SIGNATURE);
       if (!looksProxy) {
         if (buf.length < 12) return; // 可能是头的开头：等满 12 字节再判定
