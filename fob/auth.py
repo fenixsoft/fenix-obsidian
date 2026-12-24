@@ -92,6 +92,12 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
         pass
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    # 迁移：用户名/密码会话不绑定设备 token，principal/scopes 直接记在会话行上
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}
+    if "principal" not in cols:
+        conn.execute("ALTER TABLE sessions ADD COLUMN principal TEXT")
+    if "scopes" not in cols:
+        conn.execute("ALTER TABLE sessions ADD COLUMN scopes TEXT")
     conn.commit()
     return conn
 
@@ -186,13 +192,18 @@ def require_scope(scopes: list[str], op: str) -> bool:
 SESSION_TTL_DAYS = 7
 
 
-def create_session(conn, token_name: str, ip: str = "", ua: str = "", ttl_days: int = SESSION_TTL_DAYS) -> tuple[str, str]:
-    """返回 (sid 明文只此一次, expires_at)。库中只存 sha256(sid)。"""
+def create_session(conn, token_name: str, ip: str = "", ua: str = "", ttl_days: int = SESSION_TTL_DAYS,
+                   principal: str | None = None, scopes: str | None = None) -> tuple[str, str]:
+    """返回 (sid 明文只此一次, expires_at)。库中只存 sha256(sid)。
+
+    设备 token 会话只传 token_name（scope 从 tokens 表解析）；用户名/密码会话传
+    token_name="user:<用户名>" 并把 principal/scopes 记在会话行上（不依赖 tokens 表）。
+    """
     sid = secrets.token_urlsafe(32)
     expires = _iso(_utcnow() + timedelta(days=ttl_days))
     conn.execute(
-        "INSERT INTO sessions(sid_hash, token_name, created_at, expires_at, ip, ua) VALUES(?,?,?,?,?,?)",
-        (hash_token(sid), token_name, _iso(_utcnow()), expires, ip, ua[:200]),
+        "INSERT INTO sessions(sid_hash, token_name, created_at, expires_at, ip, ua, principal, scopes) VALUES(?,?,?,?,?,?,?,?)",
+        (hash_token(sid), token_name, _iso(_utcnow()), expires, ip, ua[:200], principal, scopes),
     )
     conn.commit()
     return sid, expires
@@ -206,6 +217,14 @@ def get_session(conn, sid: str) -> dict | None:
         return None
     if row["expires_at"] <= _iso(_utcnow()):
         return None
+    if row["token_name"] and row["token_name"].startswith("user:"):
+        # 用户名/密码会话：权限记在会话行上，不查 tokens 表
+        scopes = [s for s in (row["scopes"] or "").split(",") if s]
+        return {
+            "principal": row["principal"] or row["token_name"][5:],
+            "scopes": scopes,
+            "expires_at": row["expires_at"],
+        }
     tok = conn.execute("SELECT scopes, revoked_at, expires_at FROM tokens WHERE name=?", (row["token_name"],)).fetchone()
     if tok is None or tok["revoked_at"]:
         return None
@@ -253,6 +272,7 @@ def list_sessions(conn) -> list[dict]:
         out.append({
             "sid_prefix": r["sid_hash"][:8],
             "token_name": r["token_name"],
+            "principal": r["principal"] if "principal" in r.keys() else None,
             "created_at": r["created_at"],
             "expires_at": r["expires_at"],
             "ip": r["ip"],
@@ -260,6 +280,75 @@ def list_sessions(conn) -> list[dict]:
             "revoked_at": r["revoked_at"],
         })
     return out
+
+
+# ── 用户名 / 密码（浏览器登录）────────────────────────────────────────
+# 凭据只存加盐 scrypt 哈希（server.yaml: auth.users.<用户名>.password_hash），绝不存明文。
+# 浏览器会话时长：勾选「记住我」用 remember_days（缺省 30），否则 session_days（缺省 7）。
+ALL_SCOPES = ["search", "read", "write", "index"]
+_SCRYPT_N, _SCRYPT_R, _SCRYPT_P = 2 ** 14, 8, 1
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    dk = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=_SCRYPT_N, r=_SCRYPT_R, p=_SCRYPT_P, dklen=32)
+    return f"scrypt${_SCRYPT_N}${_SCRYPT_R}${_SCRYPT_P}${salt.hex()}${dk.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        algo, n, r, p, salt_hex, hash_hex = stored.split("$")
+        if algo != "scrypt":
+            return False
+        dk = hashlib.scrypt(password.encode("utf-8"), salt=bytes.fromhex(salt_hex),
+                            n=int(n), r=int(r), p=int(p), dklen=len(hash_hex) // 2)
+        return hmac.compare_digest(dk.hex(), hash_hex)
+    except (ValueError, TypeError):
+        return False
+
+
+def set_password(username: str, password: str) -> dict:
+    """把用户密码的加盐哈希写进 server.yaml（auth.users.<username>）。"""
+    from . import config
+
+    if not username or not password:
+        raise ValueError("用户名与密码不能为空")
+    cfg = config.load_server()
+    users = cfg.setdefault("auth", {}).setdefault("users", {})
+    entry = dict(users.get(username) or {})
+    entry["password_hash"] = hash_password(password)
+    entry["created_at"] = _iso(_utcnow())
+    users[username] = entry
+    config.save_server(cfg)
+    return {"ok": True, "username": username}
+
+
+def verify_user(username: str, password: str) -> dict | None:
+    """用户名/密码正确返回 {name, scopes}（缺省全部 scope），否则 None。"""
+    from . import config
+
+    if not username or not password:
+        return None
+    entry = ((config.load_server().get("auth") or {}).get("users") or {}).get(username)
+    if not isinstance(entry, dict) or not verify_password(password, str(entry.get("password_hash") or "")):
+        return None
+    scopes = entry.get("scopes") or ALL_SCOPES
+    if isinstance(scopes, str):
+        scopes = [s for s in scopes.split(",") if s]
+    return {"name": username, "scopes": list(scopes)}
+
+
+def session_ttl_days(remember: bool) -> int:
+    """浏览器会话天数：remember → auth.remember_days（缺省 30），否则 auth.session_days（缺省 7）；夹紧 [1, 365]。"""
+    from . import config
+
+    cfg = config.load_server().get("auth") or {}
+    default = 30 if remember else SESSION_TTL_DAYS
+    raw = cfg.get("remember_days" if remember else "session_days", default)
+    try:
+        return max(1, min(int(raw), 365))
+    except (TypeError, ValueError):
+        return default
 
 
 # ── 防爆破（按真实来源 IP） ─────────────────────────────────────────

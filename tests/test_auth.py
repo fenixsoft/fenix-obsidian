@@ -164,3 +164,42 @@ def test_state_db_permissions(tmp_path: Path) -> None:
     conn.close()
     mode = stat.S_IMODE(p.stat().st_mode)
     assert mode == 0o600, f"server.sqlite 权限应为 0600，实际 {oct(mode)}"
+
+
+# ── 用户名/密码登录（浏览器会话）────────────────────────────────────
+@pytest.fixture()
+def iso_cfg(tmp_path: Path, monkeypatch):
+    d = tmp_path / "cfg"
+    monkeypatch.setenv("FENIX_OBSIDIAN_CONFIG_DIR", str(d))
+    return d
+
+
+def test_password_hash_roundtrip_and_reject(iso_cfg) -> None:
+    from fob import config
+
+    auth.set_password("icyfenix", "efflying")
+    stored = config.load_server()["auth"]["users"]["icyfenix"]["password_hash"]
+    assert stored.startswith("scrypt$") and "efflying" not in stored, "只存加盐哈希"
+    assert auth.verify_user("icyfenix", "efflying") == {"name": "icyfenix", "scopes": ["search", "read", "write", "index"]}
+    assert auth.verify_user("icyfenix", "wrong") is None
+    assert auth.verify_user("nobody", "efflying") is None
+
+
+def test_user_session_not_bound_to_token(conn) -> None:
+    sid, _ = auth.create_session(conn, "user:icyfenix", principal="icyfenix", scopes="search,read,write", ttl_days=30)
+    info = auth.get_session(conn, sid)
+    assert info["principal"] == "icyfenix" and info["scopes"] == ["search", "read", "write"]
+    # CLI 只见 sid 哈希前缀；list_sessions 对密码会话也给出 principal
+    listed = auth.list_sessions(conn)[0]
+    assert listed["principal"] == "icyfenix"
+    assert auth.revoke_session(conn, listed["sid_prefix"]) == 1
+    assert auth.get_session(conn, sid) is None
+
+
+def test_session_ttl_from_config(iso_cfg) -> None:
+    from fob import config
+
+    assert auth.session_ttl_days(remember=False) == 7 and auth.session_ttl_days(remember=True) == 30
+    config.save_server({"auth": {"session_days": 3, "remember_days": 45}})
+    assert auth.session_ttl_days(remember=False) == 3
+    assert auth.session_ttl_days(remember=True) == 45

@@ -209,10 +209,12 @@ const LOGIN_PAGE = `<!doctype html>
 <body style="font-family:system-ui,sans-serif;max-width:22rem;margin:15vh auto;text-align:center">
 <h2>fenix-obsidian 资料库</h2>
 <form method="post" action="/login">
-<p><input name="token" type="password" placeholder="设备 token（fob_…）" style="width:100%;padding:.5rem" autofocus required></p>
+<p><input name="username" type="text" placeholder="用户名" autocomplete="username" style="width:100%;padding:.5rem" autofocus required></p>
+<p><input name="password" type="password" placeholder="密码" autocomplete="current-password" style="width:100%;padding:.5rem" required></p>
+<p style="text-align:left;font-size:.9rem"><label><input type="checkbox" name="remember" value="on"> 记住我（30 天内免登录）</label></p>
 <p><button type="submit" style="width:100%;padding:.5rem">登录</button></p>
 </form>
-<p style="color:#888;font-size:.85rem">token 由服务器管理员签发：fob token create</p>
+<p style="color:#888;font-size:.85rem">凭据由服务器管理员设置：fob passwd &lt;用户名&gt;</p>
 </body></html>`;
 
 const OFFLINE_PAGE = `<!doctype html>
@@ -284,6 +286,7 @@ export async function createGateway(cfg, deps = {}) {
           method: "POST",
           path: "/api/auth/session",
           headers: {
+            ...headers,
             "Content-Type": "application/json",
             "Content-Length": Buffer.byteLength(body),
             "X-Fob-Internal": cfg.internalSecret,
@@ -343,21 +346,28 @@ export async function createGateway(cfg, deps = {}) {
         chunks.push(c);
       }
       const body = Buffer.concat(chunks).toString("utf8");
-      const token = new URLSearchParams(body).get("token") ?? "";
-      const result = await apiJson({ token });
+      const form = new URLSearchParams(body);
+      const username = form.get("username") ?? "";
+      // 浏览器登录：用户名/密码（remember 决定会话时长）；兼容旧客户端直接提交 token
+      // 带上真实来源 IP：登录会话与审计记录的是客户端而非网关自己的 127.0.0.1
+      const fwd = { headers: { "X-Fob-Forwarded-For": realIp } };
+      const result = username
+        ? await apiJson({ username, password: form.get("password") ?? "", remember: form.get("remember") === "on" }, fwd)
+        : await apiJson({ token: form.get("token") ?? "" }, fwd);
       if (result.status === 200 && result.payload?.sid) {
         const sid = result.payload.sid;
         limiter.recordSuccess(realIp);
+        const maxAge = Number.isFinite(result.payload.max_age_s) ? result.payload.max_age_s : 7 * 86400;
         send(res, 302, "", {
           Location: await vaultEntryPath(),
-          "Set-Cookie": `fob_session=${sid}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800`,
+          "Set-Cookie": `fob_session=${sid}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`,
           "X-Fob-Request-Id": rid,
         });
         return;
       }
       const delay = limiter.recordFailure(realIp);
       sendJson(res, result.status === 401 ? 401 : 502,
-        { error: { code: "unauthorized", message: "token 无效或已撤销", retry_after_s: delay || undefined } },
+        { error: { code: "unauthorized", message: username ? "用户名或密码错误" : "token 无效或已撤销", retry_after_s: delay || undefined } },
         { "X-Fob-Request-Id": rid, ...(delay ? { "Retry-After": String(delay) } : {}) });
       return;
     }

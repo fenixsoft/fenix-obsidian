@@ -752,6 +752,29 @@ def _cmd_audit(args) -> dict:
     return {"records": records, "path": str(audit_mod.audit_dir(state_db))}
 
 
+def _setup_passwd(sub) -> None:
+    p = sub.add_parser("passwd", help="设置网页登录用户（用户名+密码，服务器本机；只存哈希）")
+    p.add_argument("username", help="用户名")
+    p.add_argument("--stdin", action="store_true", help="从标准输入读一行密码（脚本用）；缺省交互式输入两次")
+    p.set_defaults(handler=_cmd_passwd)
+
+
+def _cmd_passwd(args) -> dict:
+    import getpass
+
+    from . import auth
+
+    if args.stdin:
+        pw = sys.stdin.readline().rstrip("\r\n")
+    else:
+        pw = getpass.getpass("新密码: ")
+        if pw != getpass.getpass("再输一次: "):
+            raise FobError("invalid", "两次输入不一致")
+    if not pw:
+        raise FobError("invalid", "密码不能为空")
+    return auth.set_password(args.username, pw)
+
+
 def _setup_audit(sub) -> None:
     p = sub.add_parser("audit", help="读取审计日志（JSONL）")
     p.add_argument("--tail", type=int, default=50)
@@ -846,6 +869,7 @@ COMMANDS["open"] = {"setup": _setup_open, "handler": _cmd_open, "help": "查看�
 COMMANDS["add"] = {"setup": _setup_add, "handler": _cmd_add, "help": "拷入 vault 或写笔记"}
 COMMANDS["token"] = {"setup": _setup_token, "handler": _cmd_token, "help": "设备 token 管理"}
 COMMANDS["session"] = {"setup": _setup_session, "handler": _cmd_session, "help": "浏览器会话管理"}
+COMMANDS["passwd"] = {"setup": _setup_passwd, "handler": _cmd_passwd, "help": "设置网页登录用户"}
 COMMANDS["audit"] = {"setup": _setup_audit, "handler": _cmd_audit, "help": "审计日志读取"}
 COMMANDS["serve"] = {"setup": _setup_serve, "handler": _cmd_serve, "help": "启动查询 API"}
 COMMANDS["snapshot"] = {"setup": _setup_snapshot, "handler": _cmd_snapshot, "help": "立即快照"}

@@ -61,6 +61,11 @@ function fakeApi() {
           const sid = "sid-" + Math.random().toString(36).slice(2, 10);
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ sid, expires_at: "2030-01-01T00:00:00+00:00" }));
+        } else if (payload.username && payload.password === "pw-good") {
+          const sid = "sid-" + Math.random().toString(36).slice(2, 10);
+          server.lastFwd = req.headers["x-fob-forwarded-for"] || "";
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ sid, expires_at: "2030-01-01T00:00:00+00:00", max_age_s: payload.remember ? 30 * 86400 : 7 * 86400 }));
         } else {
           res.writeHead(401, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: { code: "unauthorized" } }));
@@ -559,4 +564,48 @@ test("gateway: 登录成功后直接跳到资料库深链（viewer 注册表恰�
   viewer.state.vaultsList = { vaults: [] };
   r = await login();
   assert.equal(r.headers.location, "/", "注册表为空时保持落 /");
+});
+
+test("gateway: 用户名密码登录 + 记住我", async (t) => {
+  const api = fakeApi();
+  await new Promise((r) => api.server.listen(0, "127.0.0.1", r));
+  const viewer = fakeViewer();
+  await new Promise((r) => viewer.listen(0, "127.0.0.1", r));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fob-gw4-"));
+  const { cert, key } = genCert(dir);
+  const cfgPath = writeConfig(dir, { cert, key, apiPort: api.server.address().port, viewerPort: viewer.address().port });
+  const gw = await createGateway(loadConfig(cfgPath));
+  await new Promise((r) => gw.front.listen(0, "127.0.0.1", r));
+  const port = gw.front.address().port;
+  t.after(async () => {
+    gw.front.closeAllConnections?.(); gw.front.close();
+    gw.tlsServer.closeAllConnections?.(); gw.tlsServer.close();
+    api.server.closeAllConnections?.(); api.server.close();
+    viewer.closeAllConnections?.(); viewer.close();
+  });
+
+  const page = await httpsGet(port, "/login");
+  assert.match(page.body, /name="username"/);
+  assert.match(page.body, /name="password"/);
+  assert.match(page.body, /name="remember"/);
+  assert.doesNotMatch(page.body, /name="token"/, "登录页不再要求设备 token");
+
+  const post = (body) => httpsGet(port, "/login", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+  let r = await post("username=icyfenix&password=pw-good");
+  assert.equal(r.status, 302);
+  assert.match(r.headers["set-cookie"].join("; "), /Max-Age=604800/, "未勾选记住我：7 天");
+  r = await post("username=icyfenix&password=pw-good&remember=on");
+  assert.equal(r.status, 302);
+  assert.match(r.headers["set-cookie"].join("; "), /Max-Age=2592000/, "勾选记住我：30 天");
+  r = await post("username=icyfenix&password=bad");
+  assert.equal(r.status, 401);
+
+  // 经 PROXY v2 进来的客户端：登录审计/会话记录的是真实来源 IP，不是网关的 127.0.0.1
+  r = await proxiedHttps(port, "203.0.113.7", "/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: "username=icyfenix&password=pw-good",
+  });
+  assert.match(r.raw, /HTTP\/1\.1 302/);
+  assert.equal(api.server.lastFwd, "203.0.113.7", "登录内部调用必须透传真实来源 IP");
 });

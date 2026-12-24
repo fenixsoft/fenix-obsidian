@@ -17,7 +17,8 @@ bash install.sh --server
 # ④ 插入 USB 资料盘并初始化（幂等，绝不覆盖已有资料）
 fob init --disk /mnt/usb-1tb --name fenix
 
-# ⑤ 签发设备 token（只显示一次）
+# ⑤ 设置网页登录用户（只存哈希）+ 为 CLI/远程设备签发 token（只显示一次）
+fob passwd icyfenix                 # 交互式输入两次；脚本可用 --stdin
 fob token create --name 服务器 --scopes search,read
 
 # ⑥ 确认时机后启动三个服务 + 快照定时器
@@ -60,8 +61,10 @@ fob search NAS                                  # 本地模式冒烟
   CLI 在 TLS 握手后、发送任何请求字节前校验指纹；不匹配即断开且 **token 不会发出**。
 - **token 签发**：`fob token create --name <设备> --scopes search,read[,write,index] [--ttl 90d|never]`。
   只显示一次；`fob token list` 只有哈希与元数据；`fob token revoke <名称>` 即时生效。
-- **浏览器会话**：网关 `/login` 输入任一有效 token；`fob session list` / `fob session revoke <前缀|all>`
-  可踢下线（≤30 秒内生效）。
+- **浏览器登录**：网关 `/login` 用**用户名 + 密码**（凭据由 `fob passwd <用户名>` 设置，`server.yaml`
+  的 `auth.users.<用户名>.password_hash` 只存 scrypt 加盐哈希）。勾选「记住我」会话 30 天，不勾 7 天
+  （`auth.remember_days` / `auth.session_days` 可调）；设备 token 仅供 CLI 远程模式与程序调用 `/api/*`。
+  `fob session list` / `fob session revoke <前缀|all>` 可踢下线（≤30 秒内生效）。
 - **换正式证书**：替换 `server.yaml` 的 `tls.cert` / `tls.key` 两个文件路径（或直接覆盖
   `~/.config/fenix-obsidian/tls/` 下同名文件），重启网关；**新指纹必须重新分发**（各客户端
   `--pin` 更新），否则全部客户端 pin_mismatch 拒连——这是特性不是事故。

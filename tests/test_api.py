@@ -353,3 +353,27 @@ def test_index_endpoint(api_setup) -> None:
     assert status == 200
     assert payload["ok"] is True
     assert payload["stats"]["docs"] > 0
+
+
+def test_session_create_with_username_password(api_setup) -> None:
+    """浏览器登录：用户名/密码换会话；remember 决定会话时长；会话解析出用户与全部 scope。"""
+    from fob import config
+    s = api_setup
+    hdr = {"X-Fob-Internal": s["secret"]}
+    cfg_dir = Path(os.environ["FENIX_OBSIDIAN_CONFIG_DIR"])
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    config.save_server({"auth": {"users": {"icyfenix": {"password_hash": auth.hash_password("efflying")}}}})
+
+    status, payload, _, _ = _req(s["base"], "POST", "/api/auth/session", body={"username": "icyfenix", "password": "efflying"}, headers=hdr)
+    assert status == 200 and payload["sid"]
+    assert payload["max_age_s"] == 7 * 86400
+    assert payload["principal"] == "icyfenix", "审计用 principal 必须是用户名而非 sid 前缀"
+
+    status, payload, _, _ = _req(s["base"], "POST", "/api/auth/session", body={"username": "icyfenix", "password": "nope"}, headers=hdr)
+    assert status == 401
+
+    status, payload, _, _ = _req(s["base"], "POST", "/api/auth/session", body={"username": "icyfenix", "password": "efflying", "remember": True}, headers=hdr)
+    assert status == 200 and payload["max_age_s"] == 30 * 86400
+
+    status, payload, _, _ = _req(s["base"], "GET", f"/api/auth/session/{payload['sid']}", headers=hdr)
+    assert payload == {"principal": "icyfenix", "scopes": ["search", "read", "write", "index"]}

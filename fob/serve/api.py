@@ -354,13 +354,26 @@ class FobAPI:
         return handler.headers.get("X-Fob-Internal", "") == secret
 
     def h_session_create(self, ctx) -> dict:
-        token = (ctx["json"] or {}).get("token", "")
+        body = ctx["json"] or {}
+        if body.get("username") is not None:
+            # 浏览器用户名/密码登录：会话不绑定设备 token，权限记在会话行上
+            user = auth.verify_user(str(body.get("username") or ""), str(body.get("password") or ""))
+            if user is None:
+                raise FobError("unauthorized", "用户名或密码错误")
+            ttl = auth.session_ttl_days(remember=bool(body.get("remember")))
+            sid, expires = auth.create_session(
+                ctx["auth_conn"], f"user:{user['name']}", ip=ctx["ip"],
+                ua=ctx["headers"].get("User-Agent", ""), ttl_days=ttl,
+                principal=user["name"], scopes=",".join(user["scopes"]),
+            )
+            return {"sid": sid, "expires_at": expires, "max_age_s": ttl * 86400, "principal": user["name"]}
+        token = str(body.get("token") or "")
         info = auth.verify_token(ctx["auth_conn"], token)
         if info is None:
             raise FobError("unauthorized", "token 无效或已撤销")
         sid, expires = auth.create_session(ctx["auth_conn"], info["name"],
                                            ip=ctx["ip"], ua=ctx["headers"].get("User-Agent", ""))
-        return {"sid": sid, "expires_at": expires}
+        return {"sid": sid, "expires_at": expires, "max_age_s": auth.SESSION_TTL_DAYS * 86400, "principal": info["name"]}
 
     def h_session_get(self, ctx, sid: str) -> dict | None:
         info = auth.get_session(ctx["auth_conn"], sid)
@@ -653,7 +666,7 @@ def make_handler(api: FobAPI):
                 try:
                     ctx = {**ctx_base, "json": self._parse_json(body), "auth_conn": auth.connect()}
                     payload = api.h_session_create(ctx)
-                    self._audit("auth:session:create", payload.get("sid", "")[:8], ip, path, 200, started, request_id)
+                    self._audit("auth:session:create", payload.get("principal") or payload.get("sid", "")[:8], ip, path, 200, started, request_id)
                     self._send_json(200, payload, request_id)
                 except FobError as e:
                     self._audit("auth:session:create", "anonymous", ip, path, http_status_for(e), started, request_id)
