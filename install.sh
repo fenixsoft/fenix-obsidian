@@ -127,30 +127,23 @@ if [ "$SERVER_MODE" = "1" ]; then
     info "fob init --server（证书 / secret / 指纹）"
     "$REPO_ROOT/bin/fob" init --server || warn "fob init --server 失败（缺 openssl？），稍后手动执行"
 
-    if [ ! -f "$CONFIG_DIR/viewer.env" ]; then
+    # viewer.env 的 VAULT_PATH 必须指向资料盘上的 vault。盘根经 `fob status` 解析——
+    # 与 CLI 同一发现逻辑（vault.path 配置 + 挂载点扫描），不在这里另写一份半套判定
+    # （曾只认 vault.path，README 快速开始「init --disk 后不写配置」必然落空）。
+    # 未发现盘时写占位符并明确告警；带占位符的文件不算人工改动，下次运行自动重生成。
+    REGEN_VIEWER_ENV=1
+    if [ -f "$CONFIG_DIR/viewer.env" ] && ! grep -q '<盘>' "$CONFIG_DIR/viewer.env"; then
+      echo "viewer.env 已存在，跳过"
+      REGEN_VIEWER_ENV=0
+    fi
+    if [ "$REGEN_VIEWER_ENV" = "1" ]; then
       info "生成 viewer.env"
-      ROOT_HINT="$(python3 - "$CONFIG_DIR/config.yaml" <<'EOF'
-import sys, yaml, os
-p = sys.argv[1]
-try:
-    cfg = yaml.safe_load(open(p, encoding="utf-8")) or {}
-except Exception:
-    cfg = {}
-vp = (cfg.get("vault") or {}).get("path") or ""
-root = ""
-if vp:
-    for cand in (os.path.join(vp, "fenix-obsidian"), vp):
-        if os.path.isfile(os.path.join(cand, ".fob-disk")):
-            root = cand
-            break
-import json
-print(json.dumps({"root": root, "vault": (cfg.get("vault") or {}).get("path") or ""}))
-EOF
-)"
-      ROOT_DIR="$(echo "$ROOT_HINT" | python3 -c 'import json,sys; print(json.load(sys.stdin)["root"])')"
+      ROOT_DIR="$("$REPO_ROOT/bin/fob" status 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("root") or "")' 2>/dev/null || true)"
       VAULT_NAME="fenix"
       if [ -n "$ROOT_DIR" ]; then
         VAULT_NAME="$(python3 -c "import json;print(json.load(open('$ROOT_DIR/.fob-disk'))['vault'])" 2>/dev/null || echo fenix)"
+      else
+        warn "未发现资料盘：viewer.env 暂用占位符 <盘>；fob init --disk 后重新执行 bash install.sh --server 即自动修正"
       fi
       mkdir -p "$CONFIG_DIR"
       cat > "$CONFIG_DIR/viewer.env" <<EOF
@@ -161,8 +154,6 @@ VAULT_REGISTRY=${ROOT_DIR:-<盘>/fenix-obsidian}/viewer/registry.json
 WATCH_POLLING=true
 EOF
       chmod 600 "$CONFIG_DIR/viewer.env"
-    else
-      echo "viewer.env 已存在，跳过"
     fi
 
     info "安装 systemd 用户单元"
@@ -177,6 +168,23 @@ EOF
       info "systemctl --user daemon-reload && enable --now"
       systemctl --user daemon-reload
       systemctl --user enable --now fenix-obsidian-api.service fenix-obsidian-viewer.service fenix-obsidian-gateway.service fenix-obsidian-snapshot.timer
+      # 向 markport 登记资料盘上的 vault：markport 只在 /api/vaults/open 时写
+      # registry.json，没有「启动即注册 VAULT_PATH」的逻辑。不登记则浏览器首开落在
+      # Obsidian 引导页、无 vault 可选，fob open 深链也只能回退到 vault 名。
+      # 幂等：同一路径返回同一 id。viewer.env 仍是 <盘> 占位符（无盘）时跳过。
+      VAULT_PATH_ENV="$(sed -n 's/^VAULT_PATH=//p' "$CONFIG_DIR/viewer.env" 2>/dev/null || true)"
+      VIEWER_PORT_ENV="$(sed -n 's/^PORT=//p' "$CONFIG_DIR/viewer.env" 2>/dev/null || echo 27125)"
+      if [ -n "$VAULT_PATH_ENV" ] && ! printf '%s' "$VAULT_PATH_ENV" | grep -q '<盘>'; then
+        for _ in $(seq 1 30); do
+          curl -s -o /dev/null "http://127.0.0.1:${VIEWER_PORT_ENV:-27125}/" && break
+          sleep 0.5
+        done
+        REG_PAYLOAD="$(python3 -c 'import json,sys; print(json.dumps({"path": sys.argv[1], "create": False}))' "$VAULT_PATH_ENV")"
+        info "向查看器登记 vault（markport /api/vaults/open）"
+        curl -s -X POST "http://127.0.0.1:${VIEWER_PORT_ENV:-27125}/api/vaults/open" \
+          -H 'Content-Type: application/json' -d "$REG_PAYLOAD" || warn "查看器未就绪，vault 未登记：稍后重跑 bash install.sh --server --start"
+        echo
+      fi
     else
       cat <<'EOF'
 

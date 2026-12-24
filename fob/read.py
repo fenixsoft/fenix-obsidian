@@ -45,12 +45,17 @@ def load_registry(root: Path) -> list[dict]:
         vaults = data.get("vaults")
         if isinstance(vaults, list):
             return [v for v in vaults if isinstance(v, dict)]
-        # {id: path} 映射形态
-        return [
-            {"id": k, "path": v}
-            for k, v in data.items()
-            if isinstance(v, str) and k != "vaults"
-        ]
+        # {id: path} 映射形态，以及 markport VaultRegistry.save 实际落盘的
+        # {id: {path, ts, open}} 形态（值为 dict）
+        out = []
+        for k, v in data.items():
+            if k == "vaults":
+                continue
+            if isinstance(v, str):
+                out.append({"id": k, "path": v})
+            elif isinstance(v, dict):
+                out.append({"id": k, **v})
+        return out
     if isinstance(data, list):
         return [v for v in data if isinstance(v, dict)]
     return []

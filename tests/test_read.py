@@ -185,6 +185,20 @@ def test_open_deep_link(tmp_path: Path) -> None:
     assert "/vault/abc123/" in url2
 
 
+def test_open_deep_link_markport_registry_shape(tmp_path: Path) -> None:
+    """markport 实际落盘的 registry.json 形态（VaultRegistry.save）：{id: {path, ts, open}}，
+    值是 dict 而非 path 字符串——深链必须解析出真实 id，而不是回退到 vault 名。"""
+    root, conn, vault = _disk_with_fixtures(tmp_path)
+    conn.close()
+    reg = root / "viewer" / "registry.json"
+    reg.write_text(
+        json.dumps({"9ffdec0e182cad44": {"path": str(root / "vaults" / "fenix"), "ts": 1798080384385, "open": True}}),
+        encoding="utf-8",
+    )
+    url = read_mod.open_url(root, "40-References/架构文档.pdf", "local")
+    assert "/vault/9ffdec0e182cad44/" in url
+
+
 # ── add ─────────────────────────────────────────────────────────────
 def test_add_copy_and_dedup(tmp_path: Path) -> None:
     root, conn, vault = _disk_with_fixtures(tmp_path)
