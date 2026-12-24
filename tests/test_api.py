@@ -129,6 +129,23 @@ def test_search_matches_local_shape(api_setup) -> None:
     assert "_mode" not in payload, "服务端不输出 _mode（客户端补）"
 
 
+def test_open_url_uses_public_url_when_configured(api_setup) -> None:
+    """API 的客户端都是经网关而来的远程方：配置了 public_url 时，search 命中与
+    /api/open 的深链必须以公网基址开头，而不是服务本机的 127.0.0.1:27125。"""
+    s = api_setup
+    cfg_dir = Path(os.environ["FENIX_OBSIDIAN_CONFIG_DIR"])
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    (cfg_dir / "server.yaml").write_text('public_url: "https://home.example:27123"\n', encoding="utf-8")
+    status, payload, _, _ = _req(s["base"], "POST", "/api/search", token=s["token"], body={"query": "NAS"})
+    assert status == 200 and payload["hits"]
+    for h in payload["hits"]:
+        assert h["open_url"].startswith("https://home.example:27123/vault/"), h["open_url"]
+    rel = payload["hits"][0]["relpath"]
+    status, payload, _, _ = _req(s["base"], "GET", f"/api/open?relpath={quote(rel)}", token=s["token"])
+    assert status == 200
+    assert payload["url"].startswith("https://home.example:27123/vault/"), payload["url"]
+
+
 # ── 路径穿越 ────────────────────────────────────────────────────────
 def test_traversal_blocked(api_setup) -> None:
     s = api_setup

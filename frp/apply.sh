@@ -51,6 +51,32 @@ fi
 
 has_block() { grep -qF "$MARK_BEGIN" "$CONFIG"; }
 
+# frpc verify：只解析配置、不连接 frps；frpc 不在 PATH 时视为通过（返回 0）
+verify_config() {
+  command -v frpc >/dev/null 2>&1 || return 0
+  local err
+  err="$(mktemp)"
+  if ! frpc verify -c "$CONFIG" >"$err" 2>&1; then
+    echo "frpc 配置校验失败：$(tail -1 "$err")" >&2
+    rm -f "$err"
+    return 1
+  fi
+  rm -f "$err"
+  return 0
+}
+
+# 重启后等待 frpc@remote 进入 active（配置错误时 systemd 会反复 activating）
+wait_frpc_active() {
+  local i
+  for i in $(seq 1 16); do
+    [ "$(systemctl is-active frpc@remote 2>/dev/null)" = "active" ] && return 0
+    sleep 0.5
+  done
+  echo "frpc@remote 未进入 active：" >&2
+  journalctl -u frpc@remote -n 4 --no-pager -o cat 2>/dev/null | tail -3 >&2
+  return 1
+}
+
 if [ "$REMOVE" = "1" ]; then
   if ! has_block; then
     echo "未发现本脚本追加的片段，无需回滚。"
@@ -69,8 +95,10 @@ fi
 if has_block; then
   echo "片段已存在（幂等，跳过追加）。"
   if [ "$APPLY" = "1" ] && [ "$NO_RESTART" = "0" ]; then
+    verify_config || exit 1
     echo "按 --apply 重启 frpc@remote（所有隧道瞬断数秒）…"
     systemctl restart frpc@remote
+    wait_frpc_active || exit 1
   fi
   exit 0
 fi
@@ -99,15 +127,20 @@ echo "已备份到 $BACKUP"
 { echo ""; echo "$MARK_BEGIN"; cat "$SNIPPET"; echo "$MARK_END"; } >> "$CONFIG"
 echo "片段已追加。"
 
+# 重启前预检：frpc 对配置严格解码，任一未知字段即启动失败 → 全部隧道中断。
+# 用 frpc verify 解析（不连接 frps），失败则回滚配置、不碰运行中的 frpc。
+verify_config || { cp "$BACKUP" "$CONFIG"; echo "配置校验失败，已回滚到 $BACKUP（未重启 frpc，隧道未受影响）" >&2; exit 1; }
+
 if [ "$NO_RESTART" = "1" ]; then
   echo "--no-restart：跳过 systemctl restart frpc@remote（改动在下次重启后生效）"
 else
   echo "重启 frpc@remote（所有隧道瞬断数秒）…"
   systemctl restart frpc@remote
-  sleep 2
+  # 重启后 frpc 未 active → 自动回滚，避免全部隧道长时间中断
+  wait_frpc_active || { cp "$BACKUP" "$CONFIG"; systemctl restart frpc@remote; echo "已回滚配置到 $BACKUP 并重启 frpc。详见 journalctl -u frpc@remote" >&2; exit 1; }
 fi
 
-# ── 探测既有隧道与新隧道 ───────────────────────────────────────────
+# ── 探测：本地服务 + 经 frps 公网侧的真实隧道 ───────────────────────
 probe_tcp() {
   local host="$1" port="$2" name="$3"
   if timeout 3 bash -c "</dev/tcp/$host/$port" 2>/dev/null; then
@@ -116,15 +149,22 @@ probe_tcp() {
     echo "[FAIL] $name ($host:$port)"
   fi
 }
+FRPS_HOST="$(sed -nE 's/^[[:space:]]*serverAddr[[:space:]]*=[[:space:]]*"?([^"]+)"?.*/\1/p' "$CONFIG" | head -1)"
+FRPS_HOST="${FRPS_HOST:-home.icyfenix.cn}"
+# 隧道在 frps 侧注册是异步的：active 后立即探测会误报 FAIL
+sleep 3
 echo ""
-echo "== 隧道探测 =="
-probe_tcp 127.0.0.1 22222 "SSH 22222"
-probe_tcp 127.0.0.1 3080  "DSH 3080"
-probe_tcp 127.0.0.1 8787  "dashboard 8787"
+echo "== 本地服务 =="
+probe_tcp 127.0.0.1 3080 "DSH 3080"
+probe_tcp 127.0.0.1 8787 "dashboard 8787"
+echo "== 隧道探测（经 frps $FRPS_HOST）=="
+probe_tcp "$FRPS_HOST" 22222 "SSH 22222"
+probe_tcp "$FRPS_HOST" 3080  "DSH 3080"
+probe_tcp "$FRPS_HOST" 8787  "dashboard 8787"
 if command -v curl >/dev/null 2>&1; then
-  code="$(curl -k -s -o /dev/null -w '%{http_code}' --max-time 5 https://127.0.0.1:27123/healthz || echo 000)"
+  code="$(curl -k -s -o /dev/null -w '%{http_code}' --max-time 8 "https://$FRPS_HOST:27123/healthz" || echo 000)"
   if [ "$code" = "200" ]; then
-    echo "[OK]   fenix-obsidian /healthz (https://127.0.0.1:27123)"
+    echo "[OK]   fenix-obsidian /healthz (https://$FRPS_HOST:27123)"
   else
     echo "[FAIL] fenix-obsidian /healthz（HTTP $code；网关未启动属预期，先 install.sh --server）"
   fi

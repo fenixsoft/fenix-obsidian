@@ -194,7 +194,13 @@ class FobAPI:
 
         if self.root is None:
             return None
-        return make_open_url_fn(self.root, "local")
+        return make_open_url_fn(self.root, self._open_url_mode())
+
+    def _open_url_mode(self) -> str:
+        # API 的客户端都是经网关而来的远程方（笔记本上的 fob 远程模式、浏览器）：
+        # 配置了 public_url 时深链必须用公网基址，否则远程客户端拿到的是它自己机器的
+        # 127.0.0.1:27125；未配置 public_url 时退回本地基址（本机调试）。
+        return "remote" if str(config.load_server().get("public_url") or "").strip() else "local"
 
     def h_read(self, ctx) -> dict:
         q = ctx["query"]
@@ -278,7 +284,7 @@ class FobAPI:
             raise FobError("disk_offline", "资料盘离线", "USB 资料盘未插在服务器上")
         relpath = ctx["query"].get("relpath", "")
         return {
-            "url": open_url(self.root, relpath, "local"),
+            "url": open_url(self.root, relpath, self._open_url_mode()),
             "vault_id": self._vault_id(),
         }
 

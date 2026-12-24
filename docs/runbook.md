@@ -42,6 +42,11 @@ fob search NAS                                  # 本地模式冒烟
 - 只在加入新 proxy（27123）或改动配置时需要；`apply.sh` 幂等，片段已存在则不再追加。
 - **自动化流程 MUST NOT 执行 `--apply`**——重启时机须人工确认（避开正在跑的长任务）。
 - 重启后脚本逐条探测既有隧道与新 `/healthz`；任何 FAIL 先看 `journalctl -u frpc@remote`。
+- **预检与自动回滚**（2026-12-24 实装事故加固）：frpc 对配置严格解码，任一未知字段即
+   启动失败 → **全部隧道中断**（含 SSH / DSH web）。`apply.sh --apply` 追加后先 `frpc verify`
+   解析配置，失败则回滚配置、不重启；重启后 frpc 未进入 active 自动回滚配置并再重启。
+   PROXY 协议字段为 `transport.proxyProtocolVersion = "v2"`（frp ≥ 0.52 位于 `transport` 段，
+   本机 frpc 0.68.1；旧版顶层写法会被拒载）。
 - 回滚：恢复 `apply.sh` 输出的备份文件（`frpc.toml.bak-…`）并重启；或 `bash frp/apply.sh --remove`。
 - frps 侧 27123 被占用时：改 `frpc-remote.snippet.toml` 的 `remotePort` 与
   `server.yaml` 的 `public_url`（两处），重跑 apply。
@@ -100,3 +105,4 @@ fob search NAS                                  # 本地模式冒烟
 | 搜索结果为空但盘在 | `fob index` 看统计；`docs=0` 说明 vault 路径不对（`fob status` 核对 root/vault） |
 | token 丢失 | 无法找回（只存哈希）；`fob token revoke` 旧的，重新签发 |
 | 429 频发 | 某 IP 在爆破：`fob audit --tail 50` 定位来源，必要时防火墙封禁 |
+| frpc 重启后起不来，journal 有 `unknown field "…"` | 配置字段与 frpc 版本不符（如 `proxyProtocolVersion` 须写在 `transport` 段）；`apply.sh` 已自动回滚。修正片段后先 `frpc verify -c /etc/frp/frpc-remote.toml` 再重跑 |
