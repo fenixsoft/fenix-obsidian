@@ -96,6 +96,7 @@
 
 ### 浪费
 - **停泊态被 stuck 越线再次自动重入，judge 空转一轮 $3.17 撞回原墙**
+  - 自进化：问题成立 / 建议合理 / — 不需要
   - 影响：处于纯归因停泊（judge 修复预算耗尽后不再改写场景、只等待退出锚点的停泊态）的 spec 在 12-24 03:25（本地）被 stuck 越线检查再次自动重开验证：03:32 派发的 judge run 空转 886.7 秒、花费 $3.17（其中 API 停滞 277.1 秒占其墙钟 31.3%），03:47 裁决完成同一秒又转回停泊，整轮零状态推进零新信息；这是已立项的停泊重入缺口在本窗口内的再次复发（此前两轮见 12-24 回顾）。
   - 证据：fenix-harness.log 19:25:00Z（03:25 本地）「BLOCKER CHECK: Stuck in 'testing' for 175 minutes (threshold: 160.0m)」同秒「Transition: add-fenix-obsidian-v1 implemented → testing (channel=auto, agent_type=verifier)」；19:32:30Z 派发 planner-judge-add-fenix-obsidian-v1-1798054350；run_metrics 结算 terminal=success、duration_seconds=886.673、cost_usd=3.171804、停滞 3 次合计 277.1 秒（最长单次 129.7 秒）；19:47:17Z「修复预算已耗尽，转纯归因停泊 — 拒收本次 scenario-repaired 申报（judge 自称已修场景而被预算墙拒收的申报）」与 _frozen_hold=true 同秒回写。
   - 调查评估：在 spec add-fenix-obsidian-v1（本窗口唯一在验 SPEC，fob 个人知识库工具链，已于 12-24 09:51 本地 push）夜间停泊段暴露。已核实事实：停泊态自 12-23 21:25（本地）声明三个退出锚点（人工处置/新修复 run 落地/场景集变更），本窗口重入发生前无一满足（git 无新提交、场景集冻结复用、无人工处置）；同日 administrator 处置 run（admin-add-fenix-obsidian-v1-1798064906，处置记录 38570de77571）经源码级只读诊断给出确定性归因——pm_engine.check_blockers 对 stuck 越线（spec 停留同一状态超阈值分钟数触发的检查）的 auto-recovery 直接重置状态重派验证（日志实证 16:08:18Z 与 19:24:59Z 两次 implemented→testing），且 admin_monitor._detect_stuck 豁免清单缺 spec_is_parked 停泊豁免（同文件 spec_is_undriven 已有），停泊 spec 每约 160 分钟误发一次 stuck 告警。归因证据边界：该归因由处置 run 引用源码与日志实证得出，当日证据足以支撑，不再列多假说。与存量工作关系：todo.md 12-24 条目「修复预算停泊态被自动重入整轮重验」（自进化 ✓ 值得立项、待处理）已覆盖同一缺口，本条为其复发新实例并补上处置 run 新定位的两个源码落点，不重复立项方向；另 22:43Z 起「auto-recovery 跳过纯归因停泊」日志出现、越线不再触发 Transition，说明跳过分支存在但未接入越线重置路径。结论：一次空裁决 $3.17 加 886.7 秒墙钟，修复杠杆点已明确到 check_blockers 与 _detect_stuck 两处。
@@ -106,6 +107,7 @@
 
 ### 可改进
 - **token_budget 升级告警挂账 35.7 小时，spec 收口后仍不闭环**
+  - 自进化：问题成立 / 建议部分合理 / — 不需要
   - 影响：无已发生直接损失，复发敞口为每条升级告警无限期挂账至人工可达为止：告警在飞期间 spec 又新增约 4.77M input（成本 $5.91，累计 89.45M→136.56M、$101.33→$107.24，达预算 273%）；spec 已 push 完成而告警仍未处理，下次大 spec 触发同类告警将复现同形态挂账。
   - 证据：告警 d3e84bb4584f（escalation/token_budget 升级，warning，描述「预算 100% 警告：累计 input 89.45M/预算 50M（179%）」）与 d10e77f9664b（escalation/token_budget，major，「预算 95% 近满告警」）均 created 2026-12-23T06:24:49Z、handled=False；两条 choices（告警预定义处置选项：知情确认/冻结止损/调大预算）原文均注明需人工在 Dashboard/STATE 处置；STATE.md status: pushed、_tokens_in=136561602、_cost_usd=107.240753、_frozen_hold=False；数据摘要「超 24 小时未处理提醒 2 条（全量台账口径）：已登记 35.7 小时未处理」。
   - 调查评估：在 spec add-fenix-obsidian-v1 收口段暴露。已核实事实：两条升级告警 12-23 14:24（本地）同秒登记后无任何处置动作；窗口内虽有 administrator 处置 run 在飞（1798064906），其处置对象是 stuck 信号，token_budget 不在自动处置范围；spec 已于 12-24 09:51（本地）完成 push（STATE 迁移 done → pushed、verification-report 提交 e84c514 入库），告警不随 spec 终态自动闭环，至今 handled=False。12-24 回顾已立项「token 预算告警 179% 后零约束」（建议含超时自动再升级进处置链），本条聚焦其未覆盖的两个收口面：spec 终态后挂账告警无自动闭环；超时提醒仅台账口径（数据摘要两条重复提醒）不进处置链。旁证：同窗口处置 pending 记录 b129710b0eea（stuck 处置的夜间静默窗跳过登记，result=skipped）也以「留待下一轮自然重试」挂账未回写，孤儿收敛另有补记机制（5e32a86028e1）但覆盖不全。另注：两条告警 severity 与档位映射疑似错位（95% 档标 major、100% 档标 warning），是否有意设计未核实。结论：升级告警生命周期只有登记与人工 choices，缺终态收口与超时升级两条自动路径；headless 无人值守模式下人工路径不可达即永久挂账。
