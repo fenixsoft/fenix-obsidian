@@ -112,3 +112,7 @@
   - 证据：告警 d3e84bb4584f（escalation/token_budget 升级，warning，描述「预算 100% 警告：累计 input 89.45M/预算 50M（179%）」）与 d10e77f9664b（escalation/token_budget，major，「预算 95% 近满告警」）均 created 2026-12-23T06:24:49Z、handled=False；两条 choices（告警预定义处置选项：知情确认/冻结止损/调大预算）原文均注明需人工在 Dashboard/STATE 处置；STATE.md status: pushed、_tokens_in=136561602、_cost_usd=107.240753、_frozen_hold=False；数据摘要「超 24 小时未处理提醒 2 条（全量台账口径）：已登记 35.7 小时未处理」。
   - 调查评估：在 spec add-fenix-obsidian-v1 收口段暴露。已核实事实：两条升级告警 12-23 14:24（本地）同秒登记后无任何处置动作；窗口内虽有 administrator 处置 run 在飞（1798064906），其处置对象是 stuck 信号，token_budget 不在自动处置范围；spec 已于 12-24 09:51（本地）完成 push（STATE 迁移 done → pushed、verification-report 提交 e84c514 入库），告警不随 spec 终态自动闭环，至今 handled=False。12-24 回顾已立项「token 预算告警 179% 后零约束」（建议含超时自动再升级进处置链），本条聚焦其未覆盖的两个收口面：spec 终态后挂账告警无自动闭环；超时提醒仅台账口径（数据摘要两条重复提醒）不进处置链。旁证：同窗口处置 pending 记录 b129710b0eea（stuck 处置的夜间静默窗跳过登记，result=skipped）也以「留待下一轮自然重试」挂账未回写，孤儿收敛另有补记机制（5e32a86028e1）但覆盖不全。另注：两条告警 severity 与档位映射疑似错位（95% 档标 major、100% 档标 warning），是否有意设计未核实。结论：升级告警生命周期只有登记与人工 choices，缺终态收口与超时升级两条自动路径；headless 无人值守模式下人工路径不可达即永久挂账。
   - 建议：立项告警生命周期收口：spec 终态（pushed/archived/冻结）时自动闭环其名下挂账 escalation（result 注明终态收口）；升级告警超时（如 2 小时）自动升级进 administrator 处置链，headless 下按预算策略给默认裁决或至少转人工通知；顺带核查 severity 与档位映射是否有意错位。
+
+## 2026-12-26
+
+- 自上次自省以来无 SPEC 活动，跳过自省。
