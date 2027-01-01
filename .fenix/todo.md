@@ -4,7 +4,7 @@
 
 ### 可改进
 - **[arbiter:add-feni] verified 判定与 impl 收尾并发时的判定消费静默丢失**
-  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：否
+  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：是
   - 影响：与 impl 在飞重叠窗口内产出的 verified 判定被静默搁置：该轮重跑预算（含唯一一次生命周期豁免）被消耗而判定价值未兑现，判定丢失在 STATE/台账无留痕，事后只能靠 run 归档反推，削弱审计链与预算可解释性。
   - 证据：第 7 轮 judge 1798017370 于 09:20:13 成功且 result=verified（归档尾部原文），fenix-harness.log 09:20:13–09:28:47 无任何判定消费或状态迁移记录；09:28:47 impl 1798017503 收尾合并后框架重开全量验证并以新报告触发冻结；impl 侧 [retry-yielded] 归因注明「spec 已被接管（status 迁出预期态或 frozen/hold），重试让位（fix-verdict-dedup-resynthesis D4）」。；触发 run_id=arbiter-add-fenix-obsidian-v1-1798018541（签名 add-fenix-obsidian-v1::judge_rerun_cap，来源 chain-handoff:escalation-alert）
   - 调查评估：触发信号 judge_rerun_cap（spec=add-fenix-obsidian-v1）：'add-fenix-obsidian-v1' judge 重跑超上限（7/5 轮）— 已冻结，已冻结等待人工裁决。Arbiter 调查判定为框架缺口——修复涉及框架代码或产品面变更，超出处置白名单，记 todo 由自进化统一立项。
