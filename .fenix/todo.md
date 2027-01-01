@@ -26,14 +26,14 @@
 
 ### 浪费
 - **修复预算停泊态被自动重入整轮重验，夜间空转两轮**
-  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：否
+  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：是
   - 影响：spec 的修复预算停泊态在三个退出锚点（人工处置/新修复 run 落地/场景集变更）全部未满足的情况下，仍被自动通道重入验证：47 个场景整轮重跑加一轮 judge 裁决全部零新信息，随后撞同一堵预算墙再次停泊；此前 20:55 的人工复位所换来的那一轮验证也在 30 分钟内被同一堵墙作废，循环至窗口结束未终止。
   - 证据：fenix-harness.log 13:25:00Z（21:25 本地）「修复预算已耗尽，转纯归因停泊」→ 16:08:18Z（00:08 本地）「Transition: implemented → testing (channel=auto, agent_type=verifier)」与「开始验证: 47 个场景」批次 1-3 → judge run 1798042464（00:14 本地裁决的第 4 次夜间评审判官 run）以 _judge_round_report_key=16:14:24Z 记账，该 run 141 轮、停滞 222.3 秒 → 16:29:09Z（00:29 本地）再次「修复预算已耗尽，转纯归因停泊」；期间 git 无新提交（末次 cba2db8 18:06 本地）、场景集走「冻结复用，跳过重新出题」、无人工处置记录。
   - 调查评估：在 spec add-fenix-obsidian-v1（本项目首日唯一在验 SPEC：fob 个人知识库工具链）夜间验证环节暴露。已核实：pm_engine（框架流程引擎）21:25 写入停泊态（STATE 字段 _frozen_hold=true，error 文案声明三个退出锚点），00:08 的重入发生在 stuck 越线检查（阈值 160 分钟、实际 163 分钟）同一秒内，blocker 检查读出 status=testing 而 transition 行记 implemented→testing，说明停泊只改写了 STATE 字段与文案、没有接入派发前置判断，自动通道照常重入。根因：停泊语义与派发控制脱节，属框架缺口而非一次性失误。与存量工作关系：todo.md 已有三条 17:42 的 arbiter 条目（judge 重跑计数口径、verified 判定消费丢失、资源组结构性饥饿），均针对判轮预算语义与执行槽分配，未覆盖「停泊态不拦截自动重派」这一层，本条是其下游新缺口。结论：锚点声明与派发行为矛盾，需立项让停泊态在派发前置判断中生效。
   - 建议：立项为 _frozen_hold 停泊态增加派发前置拦截（pm_engine 派发 verifier/judge 前检查退出锚点是否满足，未满足则跳过并仅累加 stuck 计数），并对同一停泊原因的自动重入次数设上限、超限转静默等待人工。
 
 - **全天 API 停滞空转 36.5 分钟，告警零处置零换道**
-  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：否
+  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：是
   - 影响：窗口内 20 个 run 中 11 个出现 API 停滞（stall，单轮请求-响应间隔超阈的长等待），合计停滞 2190.4 秒约 36.5 分钟纯空转；其中评审判官车道 planner-judge 6 个 run 合计 1341.3 秒最重，spec-review 一个 run 停滞 165 秒占其墙钟 67.2%；全天无一次 provider switched 换道救回，3 条停滞越线告警全部无人处置。
   - 证据：数据摘要 api-stall 聚合 11 行逐项回源重算合计 2190.4s（口径：仅 stall>0 的 run 分量，非全部 20 run 墙钟）；最重样本 planner-judge-add-fenix-obsidian-v1-1798007498-a1 stalls=4 total=422.8s max=167.6s、planner-plan-add-fenix-obsidian-v1-1798000431-a1 stalls=4 total=464.0s max=198.5s；admin_alerts.json 04:35:56Z/04:55:56Z/06:50:58Z 三条 run_stall_budget_warning（单 run 停滞越线告警）handled=False；fenix-harness.log 全天救回痕迹仅 1 次 in-place retry（原地重试，由产物门触发，与停滞无关）。
   - 调查评估：在 spec add-fenix-obsidian-v1 全天各车道 run 中普遍出现，非单点。已核实：停滞均为响应侧长间隔（原始 stall_details 记录 usage_source=unavailable 的长往返，如巨型实现 run 第 65 轮 74.4 秒），无中途 error、无 run 因停滞失败，说明框架的停滞检测与告警链工作正常但只落信号不处置。根因只写到形态层：证据能证明是 provider（bigmodel.cn/glm-5.3-flash 车道）响应间隙型停滞，至于是服务端过载、限流还是网络抖动，当日证据不足裁决，多假说并存。与存量工作关系：todo 三条 arbiter 条目不涉及停滞；框架已有检测、告警与 run 级停滞预算信号，缺的是响应动作。结论：36.5 分钟空转是当日最大一块纯等待浪费，值得立项接入处置动作，方向先做停滞感知的退避/换道并留存 provider 侧证据，再定根治。
@@ -55,7 +55,7 @@
   - 建议：恢复续做类派单在提示中附带框架预计算的「剩余任务清单 + worktree 未提交产物清单」，并在 implementer 收尾契约中要求申报结论与 git status 实测对账（不一致时以实测为准并如实申报）。
 
 - **pre-commit 锚定已清理快照，提交通道断链**
-  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：否
+  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：是
   - 影响：.git/hooks/pre-commit 指向已被框架清理的 verify 快照（验证轮临时快照目录）下的 guard-no-data.sh（防资料入库守卫，not found），从快照被回收（约 14:24 第一轮验证后）到 17:08 admin 现场修复之间，仓库任何提交都会被 hook 失败阻断；实际挡下了 admin 处置的收口提交，成为 merge-back 处置的前置障碍，靠现场改写 hook 才解除。
   - 证据：处置记录 .fenix/admin_disposition-admin-add-fenix-obsidian-v1-1798016161.json.failed：「发现并修复 pre-commit 守卫断链：.git/hooks/pre-commit 指向已被清理的 verify 快照 add-fenix-obsidian-v1-1798007090309752937/scripts/guard-no-data.sh（not found）；备份原版至 .fenix/admin_backup-1798016161/pre-commit.broken-snapshot-ref 后按 scripts/install-hooks.sh 正身语义改写 hook 指向仓库正身 scripts/guard-no-data.sh」；提交 7450a5b 在修复后通过守卫正常落库；fenixd 日志存在周期性 verify-serving 回收（每 10 分钟一轮），快照回收是常态机制。
   - 调查评估：在 merge-back 熔断（见另条）的 admin 处置中暴露。已核实：断链根因是 hook 安装路径把守卫脚本锚定到按验证轮次命名的临时快照目录，而快照在验证轮结束后被周期回收，锚点必然悬空——归因到单一根因成立（处置记录与快照回收机制互证）；admin 已按 install-hooks.sh 正身语义修复并留备份。与存量工作关系：spec/archive 为空、无既有修复；admin 处置建议已指明「框架写 hook 应锚定正身而非快照」，尚未落地。结论：基础设施级失误，修复成本低（安装器改路径加存量巡检一次），不修的复发代价是整仓提交通道瘫痪。
@@ -77,7 +77,7 @@
 
 ### 可改进
 - **token 预算告警 179% 后零约束，窗口末烧到 263%**
-  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：否
+  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：是
   - 影响：spec 全天累计 input token 从预算 50M 超支到窗口末 131.79M（263%）、累计成本 $101.33；14:24 结算时同时触发 95% 与 100% 两档升级告警（当时已达 179%）且至窗口末保持未处理，告警之后仍继续新增约 42.3M input；同日实现尝试预算也 4/4 用满，预算体系全天没有一次实际约束生效。
   - 证据：admin_alerts.json 06:24:49Z 两条 token_budget 升级（89.45M/50M=179%，kind=escalation）handled=False；STATE.md 记 _tokens_in=131,791,255、_cost_usd=101.33、_impl_run_budget_used=4（config impl_run_budget: 4）；fenix-harness.log 06:24:49.875Z「token budget alert (warning/major)」与巨型实现 run 的 metrics 结算行（06:24:49.346Z）同秒落盘，说明预算告警在 run 结算时才计算；此后 judge 车道又 9 次真实派发、3 个修复实现 run 继续累计无拦截。
   - 调查评估：在 spec add-fenix-obsidian-v1 全天消耗中暴露。已核实：预算检查挂在 run 结算点，巨型 run 一次结算直接从 95% 以下跳过两档阈值到 179%（两档告警同秒齐发）；告警后框架未冻结派发、未降级模型，也无超时未处理的再升级——对照同日 mergeback 与 judge_rerun_cap 信号都有 admin 或 arbiter 接手，token_budget 是唯一全天无人接手的升级类告警。根因：预算体系只有测量与告警，没有约束动作与告警升级闭环，属系统性缺口而非一次性失误。与存量工作关系：todo 三条 arbiter 条目针对判轮预算语义，不涉及 token 预算执行；spec/archive 为空、无归档 SPEC 覆盖。结论：超支 163% 全程零干预，是当日最大的可控成本缺口，约束策略本身即是完整立项命题。
